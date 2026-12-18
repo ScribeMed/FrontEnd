@@ -24,6 +24,21 @@ export interface Consulta {
   transcription: string | null;
 }
 
+export interface Entity {
+  text: string;
+  label: string;
+  label_name: string;
+  start: number;
+  end: number;
+}
+
+export interface EntitiesResponse {
+  consulta_id: number;
+  transcription: string;
+  entities: Entity[];
+  count: number;
+}
+
 @Injectable({ providedIn: 'root' })
 export class ConsultaService {
   private readonly http = inject(HttpClient);
@@ -70,6 +85,16 @@ export class ConsultaService {
       this.http.get<Consulta>(`${environment.apiUrl}/consultas/${consultaId}`, {
         headers: this.headers,
       })
+    );
+  }
+
+  /** Ejecuta el pipeline NER sobre la transcripcion. */
+  async getEntities(consultaId: number): Promise<EntitiesResponse> {
+    return firstValueFrom(
+      this.http.get<EntitiesResponse>(
+        `${environment.apiUrl}/consultas/${consultaId}/entidades`,
+        { headers: this.headers }
+      )
     );
   }
 }

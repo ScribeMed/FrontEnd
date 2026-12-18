@@ -2,7 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AudioService, RecordingState } from '../../core/audio.service';
-import { ConsultaService } from '../../core/consulta.service';
+import { ConsultaService, Entity } from '../../core/consulta.service';
 
 type Step = 'paciente' | 'grabacion' | 'procesando' | 'resultado';
 
@@ -90,9 +90,18 @@ type Step = 'paciente' | 'grabacion' | 'procesando' | 'resultado';
         <!-- PASO 4: Resultado -->
         @if (step() === 'resultado') {
           <section class="card">
-            <h2>3. Transcripción</h2>
+            <h2>3. Transcripción + entidades detectadas</h2>
             @if (transcription()) {
-              <p class="transcript">{{ transcription() }}</p>
+              @if (entities().length > 0) {
+                <div class="legend">
+                  @for (item of legend(); track item.label) {
+                    <span class="chip" [class]="'chip ent-' + item.label.toLowerCase()">
+                      {{ item.name }}: {{ item.count }}
+                    </span>
+                  }
+                </div>
+              }
+              <p class="transcript" [innerHTML]="highlightedHtml()"></p>
             } @else {
               <p class="error">No se obtuvo transcripcion.</p>
             }
@@ -212,8 +221,54 @@ type Step = 'paciente' | 'grabacion' | 'procesando' | 'resultado';
         border: 1px solid #dde;
         border-radius: 8px;
         padding: 1rem;
-        line-height: 1.6;
+        line-height: 1.8;
         white-space: pre-wrap;
+        text-align: left;
+      }
+      .legend {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        margin-bottom: 0.8rem;
+        justify-content: center;
+      }
+      .chip {
+        font-size: 0.75rem;
+        padding: 0.2rem 0.6rem;
+        border-radius: 999px;
+        background: #eee;
+        color: #333;
+      }
+      .ent {
+        padding: 0.1rem 0.3rem;
+        border-radius: 4px;
+        font-weight: 600;
+      }
+      .ent-symptom {
+        background: #ffe0b2;
+        color: #e65100;
+      }
+      .ent-condition {
+        background: #ffcdd2;
+        color: #b71c1c;
+      }
+      .ent-medication {
+        background: #e1bee7;
+        color: #6a1b9a;
+      }
+      .ent-allergy {
+        background: #ff8a80;
+        color: #7f0000;
+      }
+      .ent-section {
+        background: #bbdefb;
+        color: #0d47a1;
+      }
+      .ent-per,
+      .ent-misc,
+      .ent-loc {
+        background: #c8e6c9;
+        color: #1b5e20;
       }
       .error {
         color: #c0392b;
@@ -247,6 +302,44 @@ export class GrabacionComponent {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly transcription = signal<string | null>(null);
+  readonly entities = signal<Entity[]>([]);
+
+  /** Conteo de entidades por tipo para la leyenda. */
+  readonly legend = computed(() => {
+    const counts = new Map<string, { name: string; count: number }>();
+    for (const e of this.entities()) {
+      const current = counts.get(e.label) ?? { name: e.label_name, count: 0 };
+      current.count++;
+      counts.set(e.label, current);
+    }
+    return [...counts.entries()].map(([label, v]) => ({ label, ...v }));
+  });
+
+  /** Transcripcion con entidades resaltadas (HTML escapado). */
+  readonly highlightedHtml = computed(() => {
+    const text = this.transcription() ?? '';
+    const ents = [...this.entities()].sort((a, b) => a.start - b.start);
+    let html = '';
+    let pos = 0;
+    for (const e of ents) {
+      if (e.start < pos || e.end > text.length) continue; // solapados o invalidos
+      html += this.escapeHtml(text.slice(pos, e.start));
+      html += `<span class="ent ent-${e.label.toLowerCase()}">${this.escapeHtml(
+        text.slice(e.start, e.end)
+      )}</span>`;
+      pos = e.end;
+    }
+    html += this.escapeHtml(text.slice(pos));
+    return html;
+  });
+
+  private escapeHtml(value: string): string {
+    return value
+      .replace(/&/g, '&amp;')
+      .replace(/</g, '&lt;')
+      .replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;');
+  }
 
   private consultaId: number | null = null;
 
@@ -288,6 +381,13 @@ export class GrabacionComponent {
     try {
       const consulta = await this.consultas.uploadAudio(this.consultaId, audioBlob);
       this.transcription.set(consulta.transcription);
+      // Pipeline NER: resalta sintomas, condiciones, medicamentos y alergias
+      try {
+        const ner = await this.consultas.getEntities(this.consultaId);
+        this.entities.set(ner.entities);
+      } catch {
+        this.entities.set([]); // el NER es opcional: no bloquea el flujo
+      }
       this.step.set('resultado');
     } catch (err: any) {
       this.error.set(err?.error?.detail ?? 'Error al transcribir el audio');
@@ -298,6 +398,7 @@ export class GrabacionComponent {
   reset(): void {
     this.audio.reset();
     this.transcription.set(null);
+    this.entities.set([]);
     this.consultaId = null;
     this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F' });
     this.step.set('paciente');
