@@ -9,6 +9,11 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/dashboard/dashboard.component').then((m) => m.DashboardComponent),
     canMatch: [authGuard],
   },
+  {
+    path: 'grabacion',
+    loadComponent: () => import('./pages/grabacion/grabacion.component').then((m) => m.GrabacionComponent),
+    canMatch: [authGuard],
+  },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   { path: '**', redirectTo: 'dashboard' },
 ];

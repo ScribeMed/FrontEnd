@@ -1,9 +1,11 @@
 import { Component, inject } from '@angular/core';
+import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
+  imports: [RouterLink],
   template: `
     <div class="dash">
       <header>
@@ -15,7 +17,8 @@ import { AuthService } from '../../core/auth.service';
       </header>
       <main>
         <p>Panel del medico — Sprint 1</p>
-        <p class="muted">Proximos pasos: grabacion de audio, transcripcion, historia clinica.</p>
+        <button class="cta" routerLink="/grabacion">🎙️ Nueva consulta</button>
+        <p class="muted">Proximos pasos: transcripcion (Whisper), historia clinica.</p>
       </main>
     </div>
   `,
@@ -53,6 +56,16 @@ import { AuthService } from '../../core/auth.service';
       }
       main {
         padding: 2rem;
+      }
+      .cta {
+        display: inline-block;
+        margin: 1rem 0;
+        padding: 0.9rem 1.6rem;
+        font-size: 1.05rem;
+        background: #1a5fb4;
+        color: #fff;
+        border-radius: 10px;
+        text-decoration: none;
       }
       .muted {
         color: #667;
