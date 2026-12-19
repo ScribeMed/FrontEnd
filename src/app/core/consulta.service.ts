@@ -39,6 +39,28 @@ export interface EntitiesResponse {
   count: number;
 }
 
+/** Historia clinica estructurada (salida del LLM). */
+export interface HistoriaClinica {
+  motivo_consulta: string;
+  sintomas: string[];
+  antecedentes: string[];
+  examen_fisico: string;
+  diagnostico: string;
+  tratamiento: string;
+  seguimiento: string;
+  alergias: string[];
+}
+
+export interface HistoriaGenerada {
+  historia_id: number;
+  consulta_id: number;
+  status: string;
+  contenido: HistoriaClinica;
+  fhir: Record<string, unknown>;
+  fhir_summary: Record<string, number>;
+  rag_context: { id: string; title: string; type: string; score: number }[];
+}
+
 @Injectable({ providedIn: 'root' })
 export class ConsultaService {
   private readonly http = inject(HttpClient);
@@ -93,6 +115,30 @@ export class ConsultaService {
     return firstValueFrom(
       this.http.get<EntitiesResponse>(
         `${environment.apiUrl}/consultas/${consultaId}/entidades`,
+        { headers: this.headers }
+      )
+    );
+  }
+
+  /**
+   * Genera la historia clinica con RAG + Qwen2.5 y la mapea a FHIR.
+   * Puede tardar 1-3 minutos la primera vez (carga del modelo).
+   */
+  async generateHistoria(consultaId: number): Promise<HistoriaGenerada> {
+    return firstValueFrom(
+      this.http.post<HistoriaGenerada>(
+        `${environment.apiUrl}/consultas/${consultaId}/historia`,
+        {},
+        { headers: this.headers, timeout: 300_000 }
+      )
+    );
+  }
+
+  /** Recupera la historia clinica ya generada de una consulta. */
+  async getHistoria(consultaId: number): Promise<HistoriaGenerada> {
+    return firstValueFrom(
+      this.http.get<HistoriaGenerada>(
+        `${environment.apiUrl}/consultas/${consultaId}/historia`,
         { headers: this.headers }
       )
     );

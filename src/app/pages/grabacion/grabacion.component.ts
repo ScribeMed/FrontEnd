@@ -2,9 +2,15 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router } from '@angular/router';
 import { AudioService, RecordingState } from '../../core/audio.service';
-import { ConsultaService, Entity } from '../../core/consulta.service';
+import { ConsultaService, Entity, HistoriaGenerada } from '../../core/consulta.service';
 
-type Step = 'paciente' | 'grabacion' | 'procesando' | 'resultado';
+type Step =
+  | 'paciente'
+  | 'grabacion'
+  | 'procesando'
+  | 'resultado'
+  | 'generando'
+  | 'historia';
 
 @Component({
   selector: 'app-grabacion',
@@ -106,6 +112,113 @@ type Step = 'paciente' | 'grabacion' | 'procesando' | 'resultado';
               <p class="error">No se obtuvo transcripcion.</p>
             }
             <div class="controls">
+              <button
+                class="primary"
+                (click)="generateHistoria()"
+                [disabled]="!transcription() || generating()"
+              >
+                🧠 Generar historia clínica
+              </button>
+              <button (click)="reset()">Nueva consulta</button>
+              <button class="stop" (click)="goBack()">Volver al panel</button>
+            </div>
+          </section>
+        }
+
+        <!-- PASO 5: Generando historia (RAG + LLM) -->
+        @if (step() === 'generando') {
+          <section class="card center">
+            <h2>Generando historia clínica...</h2>
+            <div class="spinner"></div>
+            <p class="status">
+              RAG + Qwen2.5 están redactando la historia (puede tardar 1-3 minutos
+              la primera vez)
+            </p>
+          </section>
+        }
+
+        <!-- PASO 6: Historia clinica + FHIR -->
+        @if (step() === 'historia' && historia()) {
+          <section class="card">
+            <h2>4. Historia clínica generada</h2>
+
+            <div class="fhir-chips">
+              @for (item of fhirChips(); track item.type) {
+                <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
+              }
+            </div>
+
+            <div class="historia">
+              <div class="campo">
+                <span class="etiqueta">Motivo de consulta</span>
+                <p>{{ historia()!.contenido.motivo_consulta }}</p>
+              </div>
+
+              @if (historia()!.contenido.sintomas.length) {
+                <div class="campo">
+                  <span class="etiqueta">Síntomas</span>
+                  <ul>
+                    @for (s of historia()!.contenido.sintomas; track s) {
+                      <li>{{ s }}</li>
+                    }
+                  </ul>
+                </div>
+              }
+
+              @if (historia()!.contenido.antecedentes.length) {
+                <div class="campo">
+                  <span class="etiqueta">Antecedentes</span>
+                  <ul>
+                    @for (a of historia()!.contenido.antecedentes; track a) {
+                      <li>{{ a }}</li>
+                    }
+                  </ul>
+                </div>
+              }
+
+              @if (historia()!.contenido.examen_fisico) {
+                <div class="campo">
+                  <span class="etiqueta">Examen físico</span>
+                  <p>{{ historia()!.contenido.examen_fisico }}</p>
+                </div>
+              }
+
+              <div class="campo">
+                <span class="etiqueta">Diagnóstico</span>
+                <p class="dx">{{ historia()!.contenido.diagnostico || '—' }}</p>
+              </div>
+
+              <div class="campo">
+                <span class="etiqueta">Tratamiento</span>
+                <p>{{ historia()!.contenido.tratamiento || '—' }}</p>
+              </div>
+
+              <div class="campo">
+                <span class="etiqueta">Seguimiento</span>
+                <p>{{ historia()!.contenido.seguimiento || '—' }}</p>
+              </div>
+
+              @if (historia()!.contenido.alergias.length) {
+                <div class="campo alergias">
+                  <span class="etiqueta">⚠ Alergias</span>
+                  <p>{{ historia()!.contenido.alergias.join(', ') }}</p>
+                </div>
+              }
+            </div>
+
+            @if (historia()!.rag_context.length) {
+              <details class="rag">
+                <summary>Fuentes RAG utilizadas ({{ historia()!.rag_context.length }})</summary>
+                <ul>
+                  @for (f of historia()!.rag_context; track f.id) {
+                    <li>[{{ f.type }}] {{ f.title }} — relevancia {{ f.score }}</li>
+                  }
+                </ul>
+              </details>
+            }
+
+            <div class="controls">
+              <button (click)="step.set('resultado')">Ver transcripción</button>
               <button (click)="reset()">Nueva consulta</button>
               <button class="stop" (click)="goBack()">Volver al panel</button>
             </div>
@@ -270,6 +383,72 @@ type Step = 'paciente' | 'grabacion' | 'procesando' | 'resultado';
         background: #c8e6c9;
         color: #1b5e20;
       }
+      button.primary {
+        background: #2e7d32;
+      }
+      .fhir-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: 0.5rem;
+        justify-content: center;
+        margin-bottom: 1rem;
+      }
+      .chip.fhir {
+        background: #e3f2fd;
+        color: #0d47a1;
+        font-size: 0.8rem;
+      }
+      .historia {
+        display: flex;
+        flex-direction: column;
+        gap: 0.9rem;
+        text-align: left;
+      }
+      .campo {
+        background: #f8f9fc;
+        border: 1px solid #dde;
+        border-radius: 8px;
+        padding: 0.7rem 0.9rem;
+      }
+      .campo p {
+        margin: 0.3rem 0 0;
+        line-height: 1.5;
+      }
+      .campo ul {
+        margin: 0.3rem 0 0;
+        padding-left: 1.2rem;
+      }
+      .etiqueta {
+        font-size: 0.72rem;
+        font-weight: 700;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #1a5fb4;
+      }
+      .campo.dx p {
+        font-weight: 700;
+        color: #b71c1c;
+        font-size: 1.05rem;
+      }
+      .campo.alergias {
+        background: #fff3e0;
+        border-color: #ffcc80;
+      }
+      .campo.alergias .etiqueta {
+        color: #e65100;
+      }
+      .rag {
+        margin-top: 1rem;
+        font-size: 0.85rem;
+        color: #556;
+        text-align: left;
+      }
+      .rag summary {
+        cursor: pointer;
+      }
+      .rag ul {
+        padding-left: 1.2rem;
+      }
       .error {
         color: #c0392b;
         text-align: center;
@@ -303,6 +482,25 @@ export class GrabacionComponent {
   readonly error = signal<string | null>(null);
   readonly transcription = signal<string | null>(null);
   readonly entities = signal<Entity[]>([]);
+  readonly generating = signal(false);
+  readonly historia = signal<HistoriaGenerada | null>(null);
+
+  /** Conteo de recursos FHIR por tipo, con etiqueta en espanol. */
+  readonly fhirChips = computed(() => {
+    const labels: Record<string, string> = {
+      Patient: 'Paciente',
+      Condition: 'Diagnósticos',
+      MedicationRequest: 'Medicamentos',
+      Observation: 'Observaciones',
+      AllergyIntolerance: 'Alergias',
+    };
+    const summary = this.historia()?.fhir_summary ?? {};
+    return Object.entries(summary).map(([type, count]) => ({
+      type,
+      label: labels[type] ?? type,
+      count,
+    }));
+  });
 
   /** Conteo de entidades por tipo para la leyenda. */
   readonly legend = computed(() => {
@@ -395,10 +593,33 @@ export class GrabacionComponent {
     }
   }
 
+  /** Genera la historia clinica con RAG + Qwen2.5 (puede tardar 1-3 min). */
+  async generateHistoria(): Promise<void> {
+    if (!this.consultaId || this.generating()) return;
+    this.generating.set(true);
+    this.error.set(null);
+    this.step.set('generando');
+    try {
+      const result = await this.consultas.generateHistoria(this.consultaId);
+      this.historia.set(result);
+      this.step.set('historia');
+    } catch (err: any) {
+      const detail =
+        err?.error?.detail ?? 'Error al generar la historia clinica';
+      this.error.set(
+        typeof detail === 'string' ? detail : JSON.stringify(detail)
+      );
+      this.step.set('resultado');
+    } finally {
+      this.generating.set(false);
+    }
+  }
+
   reset(): void {
     this.audio.reset();
     this.transcription.set(null);
     this.entities.set([]);
+    this.historia.set(null);
     this.consultaId = null;
     this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F' });
     this.step.set('paciente');
