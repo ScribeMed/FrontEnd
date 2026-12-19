@@ -22,6 +22,8 @@ export interface Consulta {
   medico_id: number;
   status: string;
   transcription: string | null;
+  created_at?: string;
+  updated_at?: string;
 }
 
 export interface Entity {
@@ -88,6 +90,15 @@ export class ConsultaService {
     );
   }
 
+  /** Lista las consultas recientes (ordenadas por id descendente). */
+  async list(): Promise<Consulta[]> {
+    return firstValueFrom(
+      this.http.get<Consulta[]>(`${environment.apiUrl}/consultas`, {
+        headers: this.headers,
+      })
+    );
+  }
+
   /** Sube el audio y espera la transcripcion de Whisper. */
   async uploadAudio(consultaId: number, audio: Blob): Promise<Consulta> {
     const form = new FormData();
@@ -139,6 +150,20 @@ export class ConsultaService {
     return firstValueFrom(
       this.http.get<HistoriaGenerada>(
         `${environment.apiUrl}/consultas/${consultaId}/historia`,
+        { headers: this.headers }
+      )
+    );
+  }
+
+  /** Actualiza el JSON FHIR de una historia (edicion del medico). */
+  async updateFhir(
+    historiaId: number,
+    fhir: Record<string, unknown>
+  ): Promise<{ id: number; status: string }> {
+    return firstValueFrom(
+      this.http.put<{ id: number; status: string }>(
+        `${environment.apiUrl}/historias/${historiaId}/fhir`,
+        fhir,
         { headers: this.headers }
       )
     );

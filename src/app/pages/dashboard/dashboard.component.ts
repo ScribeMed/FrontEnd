@@ -1,11 +1,14 @@
-import { Component, inject } from '@angular/core';
+import { Component, inject, signal } from '@angular/core';
+import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
+import { Consulta, ConsultaService } from '../../core/consulta.service';
+import { PacienteService, Patient } from '../../core/paciente.service';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [RouterLink],
+  imports: [RouterLink, DatePipe],
   template: `
     <div class="dash">
       <header>
@@ -15,10 +18,58 @@ import { AuthService } from '../../core/auth.service';
           <button (click)="auth.logout()">Salir</button>
         </div>
       </header>
+
       <main>
-        <p>Panel del medico — Sprint 1</p>
-        <button class="cta" routerLink="/grabacion">🎙️ Nueva consulta</button>
-        <p class="muted">Proximos pasos: transcripcion (Whisper), historia clinica.</p>
+        <section class="acciones">
+          <a class="card accion principal" routerLink="/grabacion">
+            <span class="icono">🎙️</span>
+            <span class="titulo">Nueva consulta</span>
+            <span class="desc">Grabar, transcribir y generar la historia clínica</span>
+          </a>
+          <a class="card accion" routerLink="/pacientes">
+            <span class="icono">👥</span>
+            <span class="titulo">Pacientes</span>
+            <span class="desc">Buscar y ver el historial de cada paciente</span>
+          </a>
+        </section>
+
+        <section class="card lista">
+          <h2>Últimas consultas</h2>
+          @if (loading()) {
+            <p class="muted">Cargando...</p>
+          } @else if (error()) {
+            <p class="error">{{ error() }}</p>
+          } @else if (consultas().length === 0) {
+            <p class="muted">Todavía no hay consultas. Empieza con una nueva.</p>
+          } @else {
+            <table>
+              <thead>
+                <tr>
+                  <th>#</th>
+                  <th>Paciente</th>
+                  <th>Fecha</th>
+                  <th>Estado</th>
+                  <th></th>
+                </tr>
+              </thead>
+              <tbody>
+                @for (c of consultas(); track c.id) {
+                  <tr>
+                    <td>{{ c.id }}</td>
+                    <td>{{ nombrePaciente(c.patient_id) }}</td>
+                    <td>{{ c.created_at | date: 'dd/MM HH:mm' }}</td>
+                    <td>
+                      <span class="badge" [class]="'badge ' + c.status">{{ c.status }}</span>
+                    </td>
+                    <td>
+                      <a class="link" [routerLink]="['/consultas', c.id]">Abrir →</a>
+                    </td>
+                  </tr>
+                }
+              </tbody>
+            </table>
+          }
+        </section>
       </main>
     </div>
   `,
@@ -55,24 +106,144 @@ import { AuthService } from '../../core/auth.service';
         cursor: pointer;
       }
       main {
-        padding: 2rem;
+        max-width: 1000px;
+        margin: 2rem auto;
+        padding: 0 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 1.5rem;
       }
-      .cta {
-        display: inline-block;
-        margin: 1rem 0;
-        padding: 0.9rem 1.6rem;
-        font-size: 1.05rem;
+      .acciones {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
+        gap: 1rem;
+      }
+      .card {
+        background: #fff;
+        border-radius: 12px;
+        padding: 1.5rem 2rem;
+        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+      }
+      .accion {
+        display: flex;
+        flex-direction: column;
+        gap: 0.3rem;
+        text-decoration: none;
+        color: inherit;
+        border: 2px solid transparent;
+        transition: border-color 0.15s;
+      }
+      .accion:hover {
+        border-color: #1a5fb4;
+      }
+      .accion.principal {
         background: #1a5fb4;
         color: #fff;
-        border-radius: 10px;
+      }
+      .accion.principal .desc {
+        color: #cfe3ff;
+      }
+      .icono {
+        font-size: 1.8rem;
+      }
+      .titulo {
+        font-size: 1.1rem;
+        font-weight: 700;
+      }
+      .desc {
+        font-size: 0.85rem;
+        color: #667;
+      }
+      h2 {
+        margin-top: 0;
+        color: #1a5fb4;
+        font-size: 1.05rem;
+      }
+      table {
+        width: 100%;
+        border-collapse: collapse;
+      }
+      th,
+      td {
+        text-align: left;
+        padding: 0.6rem 0.5rem;
+        border-bottom: 1px solid #eef;
+      }
+      th {
+        font-size: 0.72rem;
+        text-transform: uppercase;
+        letter-spacing: 0.05em;
+        color: #667;
+      }
+      .badge {
+        font-size: 0.72rem;
+        padding: 0.2rem 0.55rem;
+        border-radius: 999px;
+        background: #eee;
+        color: #444;
+        white-space: nowrap;
+      }
+      .badge.transcrita {
+        background: #e3f2fd;
+        color: #0d47a1;
+      }
+      .badge.estructurada,
+      .badge.estructurando {
+        background: #e8f5e9;
+        color: #1b5e20;
+      }
+      .badge.procesando {
+        background: #fff3e0;
+        color: #e65100;
+      }
+      .link {
+        color: #1a5fb4;
         text-decoration: none;
+        white-space: nowrap;
+      }
+      .link:hover {
+        text-decoration: underline;
       }
       .muted {
         color: #667;
+      }
+      .error {
+        color: #c0392b;
       }
     `,
   ],
 })
 export class DashboardComponent {
   readonly auth = inject(AuthService);
+  private readonly consultaService = inject(ConsultaService);
+  private readonly pacienteService = inject(PacienteService);
+
+  readonly consultas = signal<Consulta[]>([]);
+  readonly loading = signal(true);
+  readonly error = signal<string | null>(null);
+
+  private pacientes = new Map<number, Patient>();
+
+  constructor() {
+    void this.load();
+  }
+
+  nombrePaciente(patientId: number): string {
+    const p = this.pacientes.get(patientId);
+    return p ? `${p.last_name}, ${p.first_name}` : `#${patientId}`;
+  }
+
+  private async load(): Promise<void> {
+    try {
+      const consultas = await this.consultaService.list();
+      this.consultas.set(consultas.slice(0, 8));
+
+      const pacientes = await this.pacienteService.list();
+      this.pacientes = new Map(pacientes.map((p) => [p.id, p]));
+    } catch (err: any) {
+      this.error.set(err?.error?.detail ?? 'No se pudo cargar el panel');
+    } finally {
+      this.loading.set(false);
+    }
+  }
 }

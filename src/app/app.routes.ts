@@ -14,6 +14,27 @@ export const routes: Routes = [
     loadComponent: () => import('./pages/grabacion/grabacion.component').then((m) => m.GrabacionComponent),
     canMatch: [authGuard],
   },
+  {
+    path: 'pacientes',
+    loadComponent: () => import('./pages/pacientes/pacientes.component').then((m) => m.PacientesComponent),
+    canMatch: [authGuard],
+  },
+  {
+    path: 'pacientes/:id',
+    loadComponent: () =>
+      import('./pages/paciente-detalle/paciente-detalle.component').then(
+        (m) => m.PacienteDetalleComponent
+      ),
+    canMatch: [authGuard],
+  },
+  {
+    path: 'consultas/:id',
+    loadComponent: () =>
+      import('./pages/consulta-detalle/consulta-detalle.component').then(
+        (m) => m.ConsultaDetalleComponent
+      ),
+    canMatch: [authGuard],
+  },
   { path: '', pathMatch: 'full', redirectTo: 'dashboard' },
   { path: '**', redirectTo: 'dashboard' },
 ];
