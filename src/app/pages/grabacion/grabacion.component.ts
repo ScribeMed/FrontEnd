@@ -47,6 +47,21 @@ type Step =
                   <option value="M">Masculino</option>
                 </select>
               </label>
+
+              <!-- HU17: consentimiento informado (atestado por el medico) -->
+              <label class="consentimiento">
+                <input type="checkbox" formControlName="consent" />
+                <span>
+                  El paciente brindó <strong>consentimiento verbal</strong> para la
+                  grabación (el médico da fe de la aceptación del paciente)
+                </span>
+              </label>
+              @if (patientForm.controls.consent.invalid) {
+                <p class="aviso-consent">
+                  Se requiere consentimiento del paciente para iniciar la captura de audio
+                </p>
+              }
+
               <button type="submit" [disabled]="patientForm.invalid || busy()">
                 Iniciar grabación
               </button>
@@ -280,6 +295,35 @@ type Step =
         display: grid;
         grid-template-columns: 1fr 1fr;
         gap: 1rem;
+      }
+      .consentimiento {
+        grid-column: 1 / -1;
+        flex-direction: row;
+        align-items: flex-start;
+        gap: 0.6rem;
+        font-size: 0.9rem;
+        cursor: pointer;
+        background: #f8f9fc;
+        border: 1px solid #dde;
+        border-radius: 8px;
+        padding: 0.7rem 0.9rem;
+      }
+      .consentimiento input {
+        width: 1.1rem;
+        height: 1.1rem;
+        margin-top: 0.15rem;
+        accent-color: #1a5fb4;
+        flex-shrink: 0;
+      }
+      .aviso-consent {
+        grid-column: 1 / -1;
+        margin: 0;
+        font-size: 0.85rem;
+        color: #e65100;
+        background: #fff3e0;
+        border: 1px solid #ffcc80;
+        border-radius: 8px;
+        padding: 0.6rem 0.9rem;
       }
       label {
         display: flex;
@@ -547,6 +591,8 @@ export class GrabacionComponent {
     dni: ['', [Validators.required, Validators.minLength(8)]],
     birth_date: ['', Validators.required],
     sex: ['F', Validators.required],
+    // HU17: sin consentimiento marcado el formulario es invalido
+    consent: [false, Validators.requiredTrue],
   });
 
   async startRecording(): Promise<void> {
@@ -555,11 +601,12 @@ export class GrabacionComponent {
     this.error.set(null);
     try {
       const data = this.patientForm.getRawValue();
+      const { consent, ...pacienteData } = data;
       const patient = await this.consultas.createPatient({
-        ...data,
+        ...pacienteData,
         sex: data.sex as 'M' | 'F',
       });
-      const consulta = await this.consultas.createConsulta(patient.id);
+      const consulta = await this.consultas.createConsulta(patient.id, consent);
       this.consultaId = consulta.id;
       await this.audio.start();
       this.step.set('grabacion');
@@ -621,7 +668,7 @@ export class GrabacionComponent {
     this.entities.set([]);
     this.historia.set(null);
     this.consultaId = null;
-    this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F' });
+    this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F', consent: false });
     this.step.set('paciente');
   }
 

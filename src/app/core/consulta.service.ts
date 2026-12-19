@@ -22,6 +22,7 @@ export interface Consulta {
   medico_id: number;
   status: string;
   transcription: string | null;
+  consentimiento?: boolean;
   created_at?: string;
   updated_at?: string;
 }
@@ -80,11 +81,14 @@ export class ConsultaService {
     );
   }
 
-  async createConsulta(patientId: number): Promise<Consulta> {
+  async createConsulta(
+    patientId: number,
+    consentimiento = false
+  ): Promise<Consulta> {
     return firstValueFrom(
       this.http.post<Consulta>(
         `${environment.apiUrl}/consultas`,
-        { patient_id: patientId },
+        { patient_id: patientId, consentimiento },
         { headers: this.headers }
       )
     );

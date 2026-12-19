@@ -189,6 +189,7 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
                 <div class="barra">
                   <span class="etiqueta">Bundle FHIR R4 (editable)</span>
                   <div>
+                    <button class="secundario" (click)="descargarJson()">⬇ Descargar .json</button>
                     <button class="secundario" (click)="restaurar()">Restaurar</button>
                     <button (click)="guardarFhir()" [disabled]="saving()">
                       {{ saving() ? 'Guardando...' : '💾 Guardar' }}
@@ -608,6 +609,31 @@ export class ConsultaDetalleComponent {
     this.fhirText.set(this.fhirOriginal);
     this.fhirError.set(null);
     this.saveMsg.set(null);
+  }
+
+  /** HU28: descarga el Bundle FHIR como archivo .json. */
+  descargarJson(): void {
+    const texto = this.fhirText();
+    try {
+      JSON.parse(texto);
+    } catch (e: any) {
+      this.fhirError.set('No fue posible generar el archivo JSON: ' + e.message);
+      return;
+    }
+    try {
+      const blob = new Blob([texto], { type: 'application/json' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `historia_consulta_${this.consultaId}_fhir.json`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      URL.revokeObjectURL(url);
+      this.fhirError.set(null);
+    } catch {
+      this.fhirError.set('No fue posible generar el archivo JSON');
+    }
   }
 
   /** Descarga el PDF de la historia clinica. */

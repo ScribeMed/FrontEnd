@@ -22,6 +22,20 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   await page.waitForURL('**/dashboard');
   await expect(page.getByText('Últimas consultas')).toBeVisible();
 
+  // ── 1b. HU17: el formulario exige consentimiento informado ──────
+  await page.goto('/grabacion');
+  const btnInicio = page.getByRole('button', { name: 'Iniciar grabación' });
+  await page.locator('input[formcontrolname="first_name"]').fill('Consent');
+  await page.locator('input[formcontrolname="last_name"]').fill('Prueba');
+  await page.locator('input[formcontrolname="dni"]').fill('99887766');
+  await page.locator('input[formcontrolname="birth_date"]').fill('1990-01-01');
+  await expect(btnInicio).toBeDisabled(); // sin consentimiento no avanza
+  await expect(
+    page.getByText('Se requiere consentimiento del paciente para iniciar la captura de audio')
+  ).toBeVisible();
+  await page.locator('input[formcontrolname="consent"]').check();
+  await expect(btnInicio).toBeEnabled(); // marcado → habilitado (HU17)
+
   // ── 2. Login via API para obtener token ─────────────────────────
   const login = await request.post(`${API}/auth/login`, {
     form: { username, password },
@@ -46,7 +60,7 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
 
   const conRes = await request.post(`${API}/consultas`, {
     headers: auth,
-    data: { patient_id: paciente.id },
+    data: { patient_id: paciente.id, consentimiento: true }, // HU17
   });
   expect(conRes.ok()).toBeTruthy();
   const consulta = await conRes.json();
@@ -91,6 +105,17 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   const parsed = JSON.parse(bundle);
   expect(parsed.resourceType).toBe('Bundle');
   expect(parsed.entry.length).toBeGreaterThanOrEqual(4);
+
+  // HU28: descarga del Bundle FHIR como .json
+  const dlPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Descargar .json/ }).click();
+  const dl = await dlPromise;
+  expect(dl.suggestedFilename()).toContain('_fhir.json');
+  const jsonPath = path.join(process.env['TEMP'] ?? '.', `e2e_${Date.now()}.json`);
+  await dl.saveAs(jsonPath);
+  const jsonBytes = fs.readFileSync(jsonPath, 'utf8');
+  expect(JSON.parse(jsonBytes).resourceType).toBe('Bundle');
+  fs.unlinkSync(jsonPath);
 
   // ── 8. Descargar PDF ────────────────────────────────────────────
   await page.getByRole('button', { name: /Historia clínica/ }).click();
