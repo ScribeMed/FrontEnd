@@ -168,4 +168,37 @@ export class ConsultaService {
       )
     );
   }
+
+  /** Descarga el PDF de la historia clinica y lo guarda en el equipo. */
+  async downloadPdf(consultaId: number): Promise<void> {
+    const blob = await firstValueFrom(
+      this.http.get(`${environment.apiUrl}/consultas/${consultaId}/pdf`, {
+        headers: this.headers,
+        responseType: 'blob',
+      })
+    );
+
+    // Extrae el nombre sugerido por el backend si existe
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `historia_consulta_${consultaId}.pdf`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+  }
+
+  /** Sube el PDF a Google Drive. Devuelve 503 si no esta configurado. */
+  async backupPdf(
+    consultaId: number
+  ): Promise<{ ok: boolean; detail: string; file: Record<string, string> | null }> {
+    return firstValueFrom(
+      this.http.post<{ ok: boolean; detail: string; file: Record<string, string> | null }>(
+        `${environment.apiUrl}/consultas/${consultaId}/backup`,
+        {},
+        { headers: this.headers, timeout: 120_000 }
+      )
+    );
+  }
 }

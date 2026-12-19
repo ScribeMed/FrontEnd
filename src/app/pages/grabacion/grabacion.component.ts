@@ -425,7 +425,7 @@ type Step =
         letter-spacing: 0.05em;
         color: #1a5fb4;
       }
-      .campo.dx p {
+      .campo p.dx {
         font-weight: 700;
         color: #b71c1c;
         font-size: 1.05rem;

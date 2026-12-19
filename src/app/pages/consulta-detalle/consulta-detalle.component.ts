@@ -100,6 +100,20 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
               <div class="card center"><div class="spinner"></div><p>Cargando historia...</p></div>
             } @else if (historia()) {
               <section class="card">
+                <div class="barra">
+                  <span class="etiqueta">Historia clínica generada</span>
+                  <div>
+                    <button class="secundario" (click)="descargarPdf()" [disabled]="pdfLoading()">
+                      {{ pdfLoading() ? 'Generando...' : '📄 Descargar PDF' }}
+                    </button>
+                    <button class="secundario" (click)="backupDrive()" [disabled]="pdfLoading()">
+                      ☁️ Backup Drive
+                    </button>
+                  </div>
+                </div>
+                @if (pdfMsg()) {
+                  <p class="ok">{{ pdfMsg() }}</p>
+                }
                 <div class="fhir-chips">
                   @for (item of fhirChips(); track item.type) {
                     <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
@@ -388,7 +402,7 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
         margin: 0.3rem 0 0;
         padding-left: 1.2rem;
       }
-      .campo.dx p {
+      .campo p.dx {
         font-weight: 700;
         color: #b71c1c;
         font-size: 1.05rem;
@@ -492,6 +506,8 @@ export class ConsultaDetalleComponent {
   readonly saveMsg = signal<string | null>(null);
   readonly fhirError = signal<string | null>(null);
   readonly fhirText = signal('');
+  readonly pdfLoading = signal(false);
+  readonly pdfMsg = signal<string | null>(null);
 
   private fhirOriginal = '';
 
@@ -592,6 +608,41 @@ export class ConsultaDetalleComponent {
     this.fhirText.set(this.fhirOriginal);
     this.fhirError.set(null);
     this.saveMsg.set(null);
+  }
+
+  /** Descarga el PDF de la historia clinica. */
+  async descargarPdf(): Promise<void> {
+    this.pdfLoading.set(true);
+    this.pdfMsg.set(null);
+    try {
+      await this.consultas.downloadPdf(this.consultaId);
+      this.pdfMsg.set('PDF descargado correctamente.');
+    } catch (err: any) {
+      this.pdfMsg.set(
+        'Error al generar el PDF: ' +
+          (err?.error?.detail ?? err?.message ?? 'desconocido')
+      );
+    } finally {
+      this.pdfLoading.set(false);
+    }
+  }
+
+  /** Sube el PDF a Google Drive (responde 503 si no esta configurado). */
+  async backupDrive(): Promise<void> {
+    this.pdfLoading.set(true);
+    this.pdfMsg.set(null);
+    try {
+      const res = await this.consultas.backupPdf(this.consultaId);
+      const link = res.file?.['webViewLink'];
+      this.pdfMsg.set(`✅ ${res.detail}${link ? ' — ' + link : ''}`);
+    } catch (err: any) {
+      const detail = err?.error?.detail;
+      this.pdfMsg.set(
+        '☁️ ' + (typeof detail === 'string' ? detail : 'No se pudo subir a Google Drive')
+      );
+    } finally {
+      this.pdfLoading.set(false);
+    }
   }
 
   async guardarFhir(): Promise<void> {

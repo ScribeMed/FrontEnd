@@ -1,0 +1,140 @@
+import { test, expect } from '@playwright/test';
+import * as fs from 'fs';
+import * as path from 'path';
+
+const API = 'http://localhost:8000/api/v1';
+const FIXTURE = path.join(__dirname, 'fixtures', 'consulta.wav');
+
+test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR -> PDF', async ({
+  page,
+  request,
+}) => {
+  const username = `e2e_${Date.now()}`;
+  const password = 'clave12345';
+
+  // ── 1. Registro via UI ──────────────────────────────────────────
+  await page.goto('/register');
+  await page.locator('input[formcontrolname="fullName"]').fill('Doctor E2E');
+  await page.locator('input[formcontrolname="username"]').fill(username);
+  await page.locator('input[formcontrolname="password"]').fill(password);
+  await page.locator('select[formcontrolname="role"]').selectOption('medico');
+  await page.getByRole('button', { name: 'Registrarme' }).click();
+  await page.waitForURL('**/dashboard');
+  await expect(page.getByText('Últimas consultas')).toBeVisible();
+
+  // ── 2. Login via API para obtener token ─────────────────────────
+  const login = await request.post(`${API}/auth/login`, {
+    form: { username, password },
+  });
+  expect(login.ok()).toBeTruthy();
+  const { access_token: token } = await login.json();
+  const auth = { Authorization: `Bearer ${token}` };
+
+  // ── 3. Crear paciente y consulta via API ────────────────────────
+  const pacRes = await request.post(`${API}/pacientes`, {
+    headers: auth,
+    data: {
+      first_name: 'E2E',
+      last_name: 'Paciente',
+      dni: '9' + Date.now().toString().slice(-7), // DNI unico por ejecucion
+      birth_date: '1990-01-01',
+      sex: 'M',
+    },
+  });
+  expect(pacRes.ok()).toBeTruthy();
+  const paciente = await pacRes.json();
+
+  const conRes = await request.post(`${API}/consultas`, {
+    headers: auth,
+    data: { patient_id: paciente.id },
+  });
+  expect(conRes.ok()).toBeTruthy();
+  const consulta = await conRes.json();
+
+  // ── 4. Subir audio de prueba (TTS) → Whisper ────────────────────
+  expect(fs.existsSync(FIXTURE), `falta fixture ${FIXTURE}`).toBeTruthy();
+  const audioRes = await request.post(`${API}/consultas/${consulta.id}/audio`, {
+    headers: auth,
+    multipart: {
+      file: {
+        name: 'consulta.wav',
+        mimeType: 'audio/wav',
+        buffer: fs.readFileSync(FIXTURE),
+      },
+    },
+  });
+  expect(audioRes.ok()).toBeTruthy();
+  const trasncrita = await audioRes.json();
+  expect(trasncrita.status).toBe('transcrita');
+  expect(trasncrita.transcription.toLowerCase()).toContain('dolor de cabeza');
+
+  // ── 5. Ver transcripcion + entidades en la UI ───────────────────
+  await page.goto(`/consultas/${consulta.id}`);
+  await expect(page.getByText('transcrita')).toBeVisible();
+  await expect(page.locator('.transcript')).toContainText('dolor de cabeza');
+  await expect(page.locator('.ent').first()).toBeVisible(); // resaltado NER
+
+  // ── 6. Generar historia clinica (RAG + Qwen2.5, puede tardar) ───
+  await page.getByRole('button', { name: /Historia clínica/ }).click();
+  await page.getByRole('button', { name: /Generar historia clínica/ }).click();
+  await expect(page.locator('p.dx')).toBeVisible({ timeout: 300_000 });
+  await expect(page.locator('p.dx')).not.toHaveText('—');
+  // Chips FHIR visibles
+  await expect(page.locator('.chip.fhir').filter({ hasText: 'Paciente' })).toBeVisible();
+  await expect(page.locator('.chip.fhir').filter({ hasText: 'Diagnósticos' })).toBeVisible();
+
+  // ── 7. Pestaña JSON FHIR ────────────────────────────────────────
+  await page.getByRole('button', { name: /JSON FHIR/ }).click();
+  const textarea = page.locator('textarea.json');
+  await expect(textarea).toBeVisible();
+  const bundle = await textarea.inputValue();
+  const parsed = JSON.parse(bundle);
+  expect(parsed.resourceType).toBe('Bundle');
+  expect(parsed.entry.length).toBeGreaterThanOrEqual(4);
+
+  // ── 8. Descargar PDF ────────────────────────────────────────────
+  await page.getByRole('button', { name: /Historia clínica/ }).click();
+  const downloadPromise = page.waitForEvent('download');
+  await page.getByRole('button', { name: /Descargar PDF/ }).click();
+  const download = await downloadPromise;
+  const ruta = path.join(process.env['TEMP'] ?? '.', `e2e_${Date.now()}.pdf`);
+  await download.saveAs(ruta);
+  const bytes = fs.readFileSync(ruta);
+  expect(bytes.subarray(0, 5).toString('ascii')).toBe('%PDF-');
+  expect(bytes.length).toBeGreaterThan(3000);
+  fs.unlinkSync(ruta);
+
+  // ── 9. Ficha del paciente y panel ───────────────────────────────
+  await page.goto(`/pacientes/${paciente.id}`);
+  await expect(page.getByText('Paciente, E2E')).toBeVisible();
+  await expect(page.getByText('Consultas (1)')).toBeVisible();
+
+  await page.goto('/dashboard');
+  await expect(page.getByText('Nueva consulta')).toBeVisible();
+});
+
+test('lista de pacientes con buscador en vivo', async ({ page, request }) => {
+  const login = await request.post(`${API}/auth/login`, {
+    form: { username: 'alejandro', password: 'clave12345' },
+  });
+  expect(login.ok()).toBeTruthy();
+
+  await page.goto('/login');
+  await page.locator('input[formcontrolname="username"]').fill('alejandro');
+  await page.locator('input[formcontrolname="password"]').fill('clave12345');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.waitForURL('**/dashboard');
+
+  await page.goto('/pacientes');
+  await expect(page.locator('table tbody tr').first()).toBeVisible();
+
+  // Buscador: filtrar por DNI conocido (Maria Garcia = 12345678)
+  const search = page.locator('input[type="search"]');
+  await search.fill('12345678');
+  await expect(page.locator('table tbody tr')).toHaveCount(1);
+  await expect(page.locator('table tbody')).toContainText('Garcia');
+
+  // Sin resultados
+  await search.fill('zzzznoexiste');
+  await expect(page.getByText(/Sin resultados para/)).toBeVisible();
+});
