@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
+  AuditEntry,
   Consulta,
   ConsultaService,
   Entity,
@@ -169,6 +170,67 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
                     </div>
                   }
                 </div>
+
+                <!-- HU21 + HU20: validacion clinica y guardado definitivo -->
+                <div class="validacion">
+                  <span class="etiqueta">Validación clínica</span>
+                  <div class="checks">
+                    <label>
+                      <input
+                        type="checkbox"
+                        [checked]="secciones().anamnesis"
+                        (change)="toggleSeccion('anamnesis', $event)"
+                      />
+                      Anamnesis
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        [checked]="secciones().diagnostico"
+                        (change)="toggleSeccion('diagnostico', $event)"
+                      />
+                      Diagnóstico
+                    </label>
+                    <label>
+                      <input
+                        type="checkbox"
+                        [checked]="secciones().tratamiento"
+                        (change)="toggleSeccion('tratamiento', $event)"
+                      />
+                      Tratamiento
+                    </label>
+                  </div>
+                  @if (!seccionesCompletas()) {
+                    <p class="aviso">Debe revisar todas las secciones antes de guardar</p>
+                  }
+                  @if (confirmError()) {
+                    <p class="error">{{ confirmError() }}</p>
+                  }
+                  @if (confirmMsg()) {
+                    <p class="ok">{{ confirmMsg() }}</p>
+                  }
+                  <div>
+                    <button
+                      (click)="confirmar()"
+                      [disabled]="
+                        !seccionesCompletas() ||
+                        confirming() ||
+                        historia()!.status === 'confirmada'
+                      "
+                    >
+                      {{
+                        confirming()
+                          ? 'Guardando...'
+                          : historia()!.status === 'confirmada'
+                            ? '✅ Confirmada'
+                            : '✅ Guardar y Confirmar'
+                      }}
+                    </button>
+                    @if (historia()!.status === 'confirmada') {
+                      <span class="badge estructurada">historia confirmada</span>
+                    }
+                  </div>
+                </div>
               </section>
             } @else {
               <section class="card center">
@@ -208,6 +270,36 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
                   [value]="fhirText()"
                   (input)="onFhirInput($event)"
                 ></textarea>
+
+                <!-- HU13: historial de ediciones FHIR -->
+                <details class="historial">
+                  <summary>🕘 Historial de cambios</summary>
+                  @if (auditLoading()) {
+                    <p class="empty">Cargando...</p>
+                  } @else if (auditEntries().length === 0) {
+                    <p class="empty">Sin ediciones registradas aun.</p>
+                  } @else {
+                    @for (entrada of auditEntries(); track entrada.id) {
+                      <div class="audit-entrada">
+                        <span class="etiqueta">
+                          {{ entrada.created_at | date: 'dd/MM/yyyy HH:mm' }}
+                          @if (entrada.user_id !== null) {
+                            · usuario #{{ entrada.user_id }}
+                          }
+                        </span>
+                        <ul>
+                          @for (ruta of rutasDiff(entrada.diff); track ruta) {
+                            <li>
+                              <code>{{ ruta }}</code>:
+                              {{ mostrarValor(entrada.diff[ruta].antes) }} →
+                              {{ mostrarValor(entrada.diff[ruta].despues) }}
+                            </li>
+                          }
+                        </ul>
+                      </div>
+                    }
+                  }
+                </details>
               </section>
             } @else {
               <section class="card center">
@@ -478,6 +570,57 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
         color: #c0392b;
         text-align: center;
       }
+      .validacion {
+        border-top: 1px solid #e3e6ef;
+        margin-top: 1.25rem;
+        padding-top: 1rem;
+        display: flex;
+        flex-direction: column;
+        gap: 0.6rem;
+      }
+      .checks {
+        display: flex;
+        gap: 1.5rem;
+        flex-wrap: wrap;
+      }
+      .checks label {
+        display: flex;
+        align-items: center;
+        gap: 0.4rem;
+        font-size: 0.9rem;
+        cursor: pointer;
+      }
+      .aviso {
+        color: #e65100;
+        font-size: 0.9rem;
+        margin: 0;
+      }
+      .historial {
+        margin-top: 1.25rem;
+        border-top: 1px solid #e3e6ef;
+        padding-top: 0.75rem;
+      }
+      .historial summary {
+        cursor: pointer;
+        font-weight: 600;
+        font-size: 0.9rem;
+      }
+      .audit-entrada {
+        border-left: 3px solid #e3e6ef;
+        padding: 0.25rem 0 0.25rem 0.75rem;
+        margin: 0.75rem 0;
+      }
+      .audit-entrada ul {
+        margin: 0.3rem 0 0;
+        padding-left: 1.1rem;
+        font-size: 0.85rem;
+        color: #445;
+      }
+      .audit-entrada code {
+        background: #f4f6fb;
+        padding: 0 0.3rem;
+        border-radius: 4px;
+      }
       .ok {
         color: #2e7d32;
         font-size: 0.9rem;
@@ -509,6 +652,20 @@ export class ConsultaDetalleComponent {
   readonly fhirText = signal('');
   readonly pdfLoading = signal(false);
   readonly pdfMsg = signal<string | null>(null);
+
+  // HU21: secciones clinicas marcadas como revisadas (Anamnesis/Diagnostico/Tratamiento)
+  readonly secciones = signal<Record<'anamnesis' | 'diagnostico' | 'tratamiento', boolean>>({
+    anamnesis: false,
+    diagnostico: false,
+    tratamiento: false,
+  });
+  readonly confirming = signal(false);
+  readonly confirmMsg = signal<string | null>(null);
+  readonly confirmError = signal<string | null>(null);
+
+  // HU13: historial de ediciones FHIR
+  readonly auditEntries = signal<AuditEntry[]>([]);
+  readonly auditLoading = signal(false);
 
   private fhirOriginal = '';
 
@@ -555,25 +712,60 @@ export class ConsultaDetalleComponent {
     }));
   });
 
+  /** HU21: el boton se habilita solo con las 3 secciones revisadas. */
+  readonly seccionesCompletas = computed(() => {
+    const s = this.secciones();
+    return s.anamnesis && s.diagnostico && s.tratamiento;
+  });
+
   constructor() {
     void this.load();
   }
 
   async cargarHistoria(tab: Tab = 'historia'): Promise<void> {
     this.tab.set(tab);
-    if (this.historia() || this.loadingHistoria()) return;
+    if (this.historia() || this.loadingHistoria()) {
+      if (tab === 'fhir' && this.historia()) void this.cargarAudit();
+      return;
+    }
 
     this.loadingHistoria.set(true);
     try {
       const h = await this.consultas.getHistoria(this.consultaId);
       this.historia.set(h);
+      this.syncSecciones(h);
       this.fhirOriginal = JSON.stringify(h.fhir, null, 2);
       this.fhirText.set(this.fhirOriginal);
+      if (tab === 'fhir') void this.cargarAudit();
     } catch {
       this.historia.set(null); // sin historia aun
     } finally {
       this.loadingHistoria.set(false);
     }
+  }
+
+  /** HU13: carga el historial de ediciones FHIR de la historia actual. */
+  private async cargarAudit(): Promise<void> {
+    const h = this.historia();
+    if (!h) return;
+    this.auditLoading.set(true);
+    try {
+      this.auditEntries.set(await this.consultas.getAudit(h.historia_id));
+    } catch {
+      this.auditEntries.set([]);
+    } finally {
+      this.auditLoading.set(false);
+    }
+  }
+
+  /** HU13: rutas del diff para recorrerlas en el template. */
+  rutasDiff(diff: Record<string, { antes: unknown; despues: unknown }>): string[] {
+    return Object.keys(diff);
+  }
+
+  mostrarValor(valor: unknown): string {
+    if (valor === null || valor === undefined) return '—';
+    return typeof valor === 'string' ? valor : JSON.stringify(valor);
   }
 
   async generar(): Promise<void> {
@@ -582,6 +774,7 @@ export class ConsultaDetalleComponent {
     try {
       const h = await this.consultas.generateHistoria(this.consultaId);
       this.historia.set(h);
+      this.syncSecciones(h);
       this.fhirOriginal = JSON.stringify(h.fhir, null, 2);
       this.fhirText.set(this.fhirOriginal);
       this.tab.set('historia');
@@ -590,6 +783,46 @@ export class ConsultaDetalleComponent {
       this.error.set(err?.error?.detail ?? 'Error al generar la historia');
     } finally {
       this.loadingHistoria.set(false);
+    }
+  }
+
+  /** HU21: carga las secciones ya revisadas (persistidas en el backend). */
+  private syncSecciones(h: HistoriaGenerada): void {
+    this.secciones.set({
+      anamnesis: !!h.secciones_revisadas?.['anamnesis'],
+      diagnostico: !!h.secciones_revisadas?.['diagnostico'],
+      tratamiento: !!h.secciones_revisadas?.['tratamiento'],
+    });
+    this.confirmMsg.set(null);
+    this.confirmError.set(null);
+  }
+
+  toggleSeccion(key: 'anamnesis' | 'diagnostico' | 'tratamiento', event: Event): void {
+    const checked = (event.target as HTMLInputElement).checked;
+    this.secciones.update((s) => ({ ...s, [key]: checked }));
+    this.confirmMsg.set(null);
+    this.confirmError.set(null);
+  }
+
+  /** HU20+HU21: guardado definitivo de la historia clinica. */
+  async confirmar(): Promise<void> {
+    const h = this.historia();
+    if (!h || !this.seccionesCompletas()) return;
+    this.confirming.set(true);
+    this.confirmError.set(null);
+    this.confirmMsg.set(null);
+    try {
+      const r = await this.consultas.confirmarHistoria(h.historia_id, this.secciones());
+      this.historia.set({
+        ...h,
+        status: r.status,
+        secciones_revisadas: r.secciones_revisadas,
+      });
+      this.confirmMsg.set('Historia clínica confirmada y guardada');
+    } catch (err: any) {
+      this.confirmError.set(err?.error?.detail ?? 'No fue posible confirmar la historia');
+    } finally {
+      this.confirming.set(false);
     }
   }
 

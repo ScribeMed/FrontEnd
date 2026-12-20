@@ -97,6 +97,48 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   await expect(page.locator('.chip.fhir').filter({ hasText: 'Paciente' })).toBeVisible();
   await expect(page.locator('.chip.fhir').filter({ hasText: 'Diagnósticos' })).toBeVisible();
 
+  // ── 6a. HU20: el LLM a veces deja campos obligatorios vacios ────
+  // (p.ej. tratamiento) -> regenerar hasta que el contenido este completo.
+  let completo = false;
+  for (let intento = 0; intento < 4 && !completo; intento++) {
+    const hRes = await request.get(`${API}/consultas/${consulta.id}/historia`, {
+      headers: auth,
+    });
+    expect(hRes.ok()).toBeTruthy();
+    const contenido = (await hRes.json()).contenido ?? {};
+    completo = ['motivo_consulta', 'diagnostico', 'tratamiento'].every(
+      (campo) => String(contenido[campo] ?? '').trim() !== ''
+    );
+    if (!completo) {
+      const regen = await request.post(`${API}/consultas/${consulta.id}/historia`, {
+        headers: auth,
+        data: {},
+      });
+      expect(regen.ok()).toBeTruthy();
+    }
+  }
+  expect(completo, 'el LLM dejo campos obligatorios vacios tras4 intentos').toBeTruthy();
+
+  // si se regenero, recargar la UI con el contenido nuevo
+  await page.reload();
+  await page.getByRole('button', { name: /Historia clínica/ }).click();
+  await expect(page.locator('p.dx')).toBeVisible({ timeout: 60_000 });
+
+  // ── 6b. HU21+HU20: validacion clinica y guardado definitivo ─────
+  const btnConfirmar = page.getByRole('button', { name: /Guardar y Confirmar/ });
+  await expect(btnConfirmar).toBeDisabled(); // secciones sin revisar
+  await expect(
+    page.getByText('Debe revisar todas las secciones antes de guardar')
+  ).toBeVisible();
+  const checks = page.locator('.checks input[type="checkbox"]');
+  await checks.nth(0).check();
+  await checks.nth(1).check();
+  await checks.nth(2).check();
+  await expect(btnConfirmar).toBeEnabled(); // las 3 marcadas → habilitado (HU21)
+  await btnConfirmar.click();
+  await expect(page.getByText('Historia clínica confirmada y guardada')).toBeVisible();
+  await expect(page.getByText('historia confirmada')).toBeVisible();
+
   // ── 7. Pestaña JSON FHIR ────────────────────────────────────────
   await page.getByRole('button', { name: /JSON FHIR/ }).click();
   const textarea = page.locator('textarea.json');
@@ -105,6 +147,11 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   const parsed = JSON.parse(bundle);
   expect(parsed.resourceType).toBe('Bundle');
   expect(parsed.entry.length).toBeGreaterThanOrEqual(4);
+
+  // HU13: historial de ediciones visible (aun sin ediciones)
+  await expect(page.locator('details.historial summary')).toBeVisible();
+  await page.locator('details.historial summary').click(); // expandir
+  await expect(page.getByText('Sin ediciones registradas aun.')).toBeVisible();
 
   // HU28: descarga del Bundle FHIR como .json
   const dlPromise = page.waitForEvent('download');

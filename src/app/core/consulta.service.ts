@@ -62,6 +62,17 @@ export interface HistoriaGenerada {
   fhir: Record<string, unknown>;
   fhir_summary: Record<string, number>;
   rag_context: { id: string; title: string; type: string; score: number }[];
+  /** HU21: secciones clinicas marcadas como revisadas por el medico. */
+  secciones_revisadas: Record<string, boolean>;
+}
+
+/** HU13: entrada del log de auditoria con el delta de una edicion FHIR. */
+export interface AuditEntry {
+  id: number;
+  historia_id: number;
+  user_id: number | null;
+  diff: Record<string, { antes: unknown; despues: unknown }>;
+  created_at: string;
 }
 
 @Injectable({ providedIn: 'root' })
@@ -168,6 +179,38 @@ export class ConsultaService {
       this.http.put<{ id: number; status: string }>(
         `${environment.apiUrl}/historias/${historiaId}/fhir`,
         fhir,
+        { headers: this.headers }
+      )
+    );
+  }
+
+  /** HU20+HU21: guardado definitivo (secciones revisadas + campos obligatorios). */
+  async confirmarHistoria(
+    historiaId: number,
+    secciones: Record<string, boolean>
+  ): Promise<{
+    id: number;
+    status: string;
+    secciones_revisadas: Record<string, boolean>;
+  }> {
+    return firstValueFrom(
+      this.http.post<{
+        id: number;
+        status: string;
+        secciones_revisadas: Record<string, boolean>;
+      }>(
+        `${environment.apiUrl}/historias/${historiaId}/confirmar`,
+        { secciones },
+        { headers: this.headers }
+      )
+    );
+  }
+
+  /** HU13: historial de ediciones FHIR de la historia (mas reciente primero). */
+  async getAudit(historiaId: number): Promise<AuditEntry[]> {
+    return firstValueFrom(
+      this.http.get<AuditEntry[]>(
+        `${environment.apiUrl}/historias/${historiaId}/audit`,
         { headers: this.headers }
       )
     );
