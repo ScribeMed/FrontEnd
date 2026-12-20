@@ -6,10 +6,21 @@ import {
   Consulta,
   ConsultaService,
   Entity,
+  HistoriaClinica,
   HistoriaGenerada,
 } from '../../core/consulta.service';
 
 type Tab = 'transcripcion' | 'historia' | 'fhir';
+
+/** HU11: campo editable de la vista de historia clinica. */
+interface CampoHistoria {
+  key: string;
+  label: string;
+  esLista: boolean;
+  texto: string;
+  items: string[];
+  visible: boolean;
+}
 
 @Component({
   selector: 'app-consulta-detalle',
@@ -79,11 +90,27 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
           @if (tab() === 'transcripcion') {
             <section class="card">
               @if (consulta()?.transcription) {
+                @if (bajaConfianzaAsr()) {
+                  <p class="aviso">
+                    ⚠ Confianza baja de la transcripción (ASR). Revise el
+                    texto antes de generar la historia.
+                  </p>
+                }
                 @if (entities().length > 0) {
                   <div class="legend">
                     @for (item of legend(); track item.label) {
                       <span class="chip" [class]="'chip ent-' + item.label.toLowerCase()">
                         {{ item.name }}: {{ item.count }}
+                      </span>
+                    }
+                  </div>
+                }
+                @if (entidadesBajas().length > 0) {
+                  <div class="legend bajas">
+                    <span class="etiqueta">⚠ Baja confianza (revise):</span>
+                    @for (e of entidadesBajas(); track e.start + '-' + e.end) {
+                      <span class="chip chip-baja" [title]="e.label_name">
+                        ⚠ {{ e.text }}
                       </span>
                     }
                   </div>
@@ -120,54 +147,76 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
                     <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
                   }
                 </div>
+                @if (editMsg()) {
+                  <p class="ok">{{ editMsg() }}</p>
+                }
+                @if (historia()!.contenido.dudas?.length) {
+                  <div class="aviso">
+                    <strong>⚠ Dudas detectadas — revisión manual:</strong>
+                    <ul>
+                      @for (d of historia()!.contenido.dudas; track d) {
+                        <li>{{ d }}</li>
+                      }
+                    </ul>
+                  </div>
+                }
                 <div class="historia">
-                  <div class="campo">
-                    <span class="etiqueta">Motivo de consulta</span>
-                    <p>{{ historia()!.contenido.motivo_consulta || '—' }}</p>
-                  </div>
-                  @if (historia()!.contenido.sintomas?.length) {
-                    <div class="campo">
-                      <span class="etiqueta">Síntomas</span>
-                      <ul>
-                        @for (s of historia()!.contenido.sintomas; track s) {
-                          <li>{{ s }}</li>
+                  @for (campo of campos(); track campo.key) {
+                    @if (campo.visible) {
+                      <div class="campo" [class.alergias]="campo.key === 'alergias'">
+                        <span class="etiqueta">{{ campo.label }}</span>
+                        @if (editingField() === campo.key) {
+                          <textarea
+                            rows="3"
+                            [value]="editValue()"
+                            (input)="onEditInput($event)"
+                            [attr.aria-label]="'Editar ' + campo.label"
+                          ></textarea>
+                          <div class="edit-acciones">
+                            <button
+                              (click)="aplicarCampo(campo)"
+                              [disabled]="editSaving()"
+                            >
+                              {{ editSaving() ? 'Aplicando...' : 'Aplicar' }}
+                            </button>
+                            <button class="secundario" (click)="cancelarEdicion()">
+                              Cancelar
+                            </button>
+                          </div>
+                          @if (editError()) {
+                            <p class="error">{{ editError() }}</p>
+                          }
+                        } @else {
+                          <div class="valor-fila">
+                            @if (campo.esLista) {
+                              @if (campo.items.length === 0) {
+                                <p>—</p>
+                              } @else if (campo.key === 'alergias') {
+                                <p>{{ campo.items.join(', ') }}</p>
+                              } @else {
+                                <ul>
+                                  @for (item of campo.items; track item) {
+                                    <li>{{ item }}</li>
+                                  }
+                                </ul>
+                              }
+                            } @else {
+                              <p [class.dx]="campo.key === 'diagnostico'">
+                                {{ campo.texto || '—' }}
+                              </p>
+                            }
+                            <button
+                              class="editar"
+                              (click)="iniciarEdicion(campo)"
+                              title="Editar campo"
+                              [attr.aria-label]="'Editar ' + campo.label"
+                            >
+                              ✏️
+                            </button>
+                          </div>
                         }
-                      </ul>
-                    </div>
-                  }
-                  @if (historia()!.contenido.antecedentes?.length) {
-                    <div class="campo">
-                      <span class="etiqueta">Antecedentes</span>
-                      <ul>
-                        @for (a of historia()!.contenido.antecedentes; track a) {
-                          <li>{{ a }}</li>
-                        }
-                      </ul>
-                    </div>
-                  }
-                  @if (historia()!.contenido.examen_fisico) {
-                    <div class="campo">
-                      <span class="etiqueta">Examen físico</span>
-                      <p>{{ historia()!.contenido.examen_fisico }}</p>
-                    </div>
-                  }
-                  <div class="campo">
-                    <span class="etiqueta">Diagnóstico</span>
-                    <p class="dx">{{ historia()!.contenido.diagnostico || '—' }}</p>
-                  </div>
-                  <div class="campo">
-                    <span class="etiqueta">Tratamiento</span>
-                    <p>{{ historia()!.contenido.tratamiento || '—' }}</p>
-                  </div>
-                  <div class="campo">
-                    <span class="etiqueta">Seguimiento</span>
-                    <p>{{ historia()!.contenido.seguimiento || '—' }}</p>
-                  </div>
-                  @if (historia()!.contenido.alergias?.length) {
-                    <div class="campo alergias">
-                      <span class="etiqueta">⚠ Alergias</span>
-                      <p>{{ historia()!.contenido.alergias.join(', ') }}</p>
-                    </div>
+                      </div>
+                    }
                   }
                 </div>
 
@@ -630,6 +679,77 @@ type Tab = 'transcripcion' | 'historia' | 'fhir';
         text-align: center;
         padding: 1.5rem 0;
       }
+      .valor-fila {
+        display: flex;
+        justify-content: space-between;
+        align-items: flex-start;
+        gap: 0.5rem;
+      }
+      .valor-fila p,
+      .valor-fila ul {
+        margin: 0;
+        flex: 1;
+      }
+      .editar {
+        border: none;
+        background: transparent;
+        cursor: pointer;
+        font-size: 0.95rem;
+      }
+      .campo textarea {
+        width: 100%;
+        box-sizing: border-box;
+        border: 1px solid #ccd;
+        border-radius: 6px;
+        padding: 0.4rem;
+        font: inherit;
+      }
+      .edit-acciones {
+        display: flex;
+        gap: 0.5rem;
+        margin-top: 0.4rem;
+      }
+      .edit-acciones button {
+        padding: 0.3rem 0.9rem;
+        border-radius: 6px;
+        border: 1px solid #1a5fb4;
+        background: #1a5fb4;
+        color: #fff;
+        cursor: pointer;
+      }
+      .edit-acciones .secundario {
+        background: #fff;
+        color: #1a5fb4;
+      }
+      .aviso {
+        background: #fff8e1;
+        border: 1px solid #f0c36d;
+        border-left: 4px solid #e6a700;
+        border-radius: 6px;
+        padding: 0.5rem 0.75rem;
+        margin: 0.5rem 0;
+        font-size: 0.9rem;
+        color: #6b5200;
+      }
+      .aviso ul {
+        margin: 0.35rem 0 0;
+        padding-left: 1.1rem;
+      }
+      .legend.bajas {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 0.4rem;
+        margin-top: 0.5rem;
+      }
+      .chip-baja {
+        background: #fff3cd;
+        border: 1px solid #f0c36d;
+        color: #6b5200;
+      }
+      .ent-baja {
+        border-bottom: 2px dotted #e6a700;
+      }
     `,
   ],
 })
@@ -667,6 +787,13 @@ export class ConsultaDetalleComponent {
   readonly auditEntries = signal<AuditEntry[]>([]);
   readonly auditLoading = signal(false);
 
+  // HU11: edicion por campo de la vista de historia (boton Aplicar)
+  readonly editingField = signal<string | null>(null);
+  readonly editValue = signal('');
+  readonly editSaving = signal(false);
+  readonly editMsg = signal<string | null>(null);
+  readonly editError = signal<string | null>(null);
+
   private fhirOriginal = '';
 
   readonly legend = computed(() => {
@@ -687,7 +814,8 @@ export class ConsultaDetalleComponent {
     for (const e of ents) {
       if (e.start < pos || e.end > text.length) continue;
       html += this.escapar(text.slice(pos, e.start));
-      html += `<span class="ent ent-${e.label.toLowerCase()}">${this.escapar(
+      const baja = e.confianza === 'baja' ? ' ent-baja' : '';
+      html += `<span class="ent ent-${e.label.toLowerCase()}${baja}">${this.escapar(
         text.slice(e.start, e.end)
       )}</span>`;
       pos = e.end;
@@ -695,6 +823,17 @@ export class ConsultaDetalleComponent {
     html += this.escapar(text.slice(pos));
     return html;
   });
+
+  /** HU22 senal 1: confianza ASR por debajo del umbral (-1.0). */
+  readonly bajaConfianzaAsr = computed(() => {
+    const c = this.consulta()?.confianza_asr;
+    return typeof c === 'number' && c < -1.0;
+  });
+
+  /** HU22 senal 3: entidades del NER estadistico (baja confianza). */
+  readonly entidadesBajas = computed(() =>
+    this.entities().filter((e) => e.confianza === 'baja')
+  );
 
   readonly fhirChips = computed(() => {
     const labels: Record<string, string> = {
@@ -716,6 +855,45 @@ export class ConsultaDetalleComponent {
   readonly seccionesCompletas = computed(() => {
     const s = this.secciones();
     return s.anamnesis && s.diagnostico && s.tratamiento;
+  });
+
+  /** HU11: campos de la vista de historia con valor y visibilidad. */
+  readonly campos = computed<CampoHistoria[]>(() => {
+    const h = this.historia();
+    if (!h) return [];
+    const c = h.contenido;
+    const editando = this.editingField();
+    const escalar = (
+      key: string,
+      label: string,
+      valor: string,
+      visible = true
+    ): CampoHistoria => ({
+      key,
+      label,
+      esLista: false,
+      texto: valor ?? '',
+      items: [],
+      visible: visible || editando === key,
+    });
+    const lista = (key: string, label: string, items: string[]): CampoHistoria => ({
+      key,
+      label,
+      esLista: true,
+      texto: '',
+      items: items ?? [],
+      visible: (items?.length ?? 0) > 0 || editando === key,
+    });
+    return [
+      escalar('motivo_consulta', 'Motivo de consulta', c.motivo_consulta),
+      lista('sintomas', 'Síntomas', c.sintomas),
+      lista('antecedentes', 'Antecedentes', c.antecedentes),
+      escalar('examen_fisico', 'Examen físico', c.examen_fisico, !!c.examen_fisico),
+      escalar('diagnostico', 'Diagnóstico', c.diagnostico),
+      escalar('tratamiento', 'Tratamiento', c.tratamiento),
+      escalar('seguimiento', 'Seguimiento', c.seguimiento),
+      lista('alergias', '⚠ Alergias', c.alergias),
+    ];
   });
 
   constructor() {
@@ -804,6 +982,54 @@ export class ConsultaDetalleComponent {
     this.confirmError.set(null);
   }
 
+  /** HU11: entra en modo edicion del campo con su valor actual. */
+  iniciarEdicion(campo: CampoHistoria): void {
+    this.editValue.set(campo.esLista ? campo.items.join('\n') : campo.texto);
+    this.editingField.set(campo.key);
+    this.editMsg.set(null);
+    this.editError.set(null);
+  }
+
+  cancelarEdicion(): void {
+    this.editingField.set(null);
+    this.editError.set(null);
+  }
+
+  onEditInput(event: Event): void {
+    this.editValue.set((event.target as HTMLTextAreaElement).value);
+  }
+
+  /** HU11: aplica la edicion del campo (boton "Aplicar"). */
+  async aplicarCampo(campo: CampoHistoria): Promise<void> {
+    const h = this.historia();
+    if (!h) return;
+    const bruto = this.editValue();
+    const valor: string | string[] = campo.esLista
+      ? bruto
+          .split('\n')
+          .map((s) => s.trim())
+          .filter(Boolean)
+      : bruto.trim();
+    this.editSaving.set(true);
+    this.editError.set(null);
+    try {
+      const nueva = await this.consultas.updateContenido(h.historia_id, {
+        [campo.key]: valor,
+      } as Partial<HistoriaClinica>);
+      this.historia.set(nueva);
+      this.fhirOriginal = JSON.stringify(nueva.fhir, null, 2);
+      this.fhirText.set(this.fhirOriginal);
+      this.syncSecciones(nueva); // HU21: la seccion editada se desmarca
+      this.editingField.set(null);
+      this.editMsg.set(`Campo "${campo.label}" actualizado`);
+      void this.cargarAudit();
+    } catch (err: any) {
+      this.editError.set(err?.error?.detail ?? 'Error al guardar el campo');
+    } finally {
+      this.editSaving.set(false);
+    }
+  }
+
   /** HU20+HU21: guardado definitivo de la historia clinica. */
   async confirmar(): Promise<void> {
     const h = this.historia();
@@ -818,9 +1044,33 @@ export class ConsultaDetalleComponent {
         status: r.status,
         secciones_revisadas: r.secciones_revisadas,
       });
+      // HU12: si habia un pendiente local de esta historia, se sincronizo
+      localStorage.removeItem(`scribemed_pendiente_${h.historia_id}`);
       this.confirmMsg.set('Historia clínica confirmada y guardada');
     } catch (err: any) {
-      this.confirmError.set(err?.error?.detail ?? 'No fue posible confirmar la historia');
+      // HU12: sin conexion, guarda localmente para sincronizar despues
+      if (err?.status === 0) {
+        try {
+          localStorage.setItem(
+            `scribemed_pendiente_${h.historia_id}`,
+            JSON.stringify({
+              historia_id: h.historia_id,
+              consulta_id: h.consulta_id,
+              secciones_revisadas: this.secciones(),
+              guardado_en: new Date().toISOString(),
+            })
+          );
+        } catch {
+          // localStorage lleno o bloqueado: no empeora el mensaje
+        }
+        this.confirmError.set(
+          'Error de red: La historia se ha guardado localmente, intente sincronizar más tarde'
+        );
+      } else {
+        this.confirmError.set(
+          err?.error?.detail ?? 'No fue posible confirmar la historia'
+        );
+      }
     } finally {
       this.confirming.set(false);
     }

@@ -100,12 +100,15 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   // ── 6a. HU20: el LLM a veces deja campos obligatorios vacios ────
   // (p.ej. tratamiento) -> regenerar hasta que el contenido este completo.
   let completo = false;
+  let historiaId = 0;
   for (let intento = 0; intento < 8 && !completo; intento++) {
     const hRes = await request.get(`${API}/consultas/${consulta.id}/historia`, {
       headers: auth,
     });
     expect(hRes.ok()).toBeTruthy();
-    const contenido = (await hRes.json()).contenido ?? {};
+    const hJson = await hRes.json();
+    historiaId = hJson.historia_id ?? historiaId;
+    const contenido = hJson.contenido ?? {};
     completo = ['motivo_consulta', 'diagnostico', 'tratamiento'].every(
       (campo) => String(contenido[campo] ?? '').trim() !== ''
     );
@@ -124,19 +127,63 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   await page.getByRole('button', { name: /Historia clínica/ }).click();
   await expect(page.locator('p.dx')).toBeVisible({ timeout: 60_000 });
 
+  // ── 6c. HU11: edicion por campo con boton "Aplicar" ─────────────
+  const checks = page.locator('.checks input[type="checkbox"]');
+  await checks.nth(0).check(); // marca Anamnesis primero
+
+  const campoMotivo = page.locator('.campo').filter({ hasText: 'Motivo de consulta' });
+  await campoMotivo.getByRole('button', { name: 'Editar Motivo de consulta' }).click();
+  await campoMotivo.locator('textarea').fill('Motivo editado por el medico E2E');
+  await campoMotivo.getByRole('button', { name: 'Aplicar' }).click();
+  await expect(campoMotivo).toContainText('Motivo editado por el medico E2E');
+  await expect(page.getByText('Campo "Motivo de consulta" actualizado')).toBeVisible();
+  // HU21: editar la anamnesis desmarca su seccion revisada
+  await expect(checks.nth(0)).not.toBeChecked();
+
+  // HU11 escenario 2: no permite vaciar el diagnostico (400 literal)
+  const rVacio = await request.put(`${API}/historias/${historiaId}/contenido`, {
+    headers: auth,
+    data: { campos: { diagnostico: '' } },
+  });
+  expect(rVacio.status()).toBe(400);
+  expect((await rVacio.json()).detail).toBe(
+    'El campo Diagnóstico no puede estar en blanco'
+  );
+
   // ── 6b. HU21+HU20: validacion clinica y guardado definitivo ─────
   const btnConfirmar = page.getByRole('button', { name: /Guardar y Confirmar/ });
   await expect(btnConfirmar).toBeDisabled(); // secciones sin revisar
   await expect(
     page.getByText('Debe revisar todas las secciones antes de guardar')
   ).toBeVisible();
-  const checks = page.locator('.checks input[type="checkbox"]');
   await checks.nth(0).check();
   await checks.nth(1).check();
   await checks.nth(2).check();
   await expect(btnConfirmar).toBeEnabled(); // las 3 marcadas → habilitado (HU21)
+
+  // ── HU12: sin red, la historia se guarda localmente ─────────────
+  await page.route('**/historias/*/confirmar', (route) => route.abort());
+  await btnConfirmar.click();
+  await expect(
+    page.getByText(
+      'Error de red: La historia se ha guardado localmente, intente sincronizar más tarde'
+    )
+  ).toBeVisible();
+  const pendiente = await page.evaluate(
+    (id) => localStorage.getItem(`scribemed_pendiente_${id}`),
+    historiaId
+  );
+  expect(pendiente).toBeTruthy();
+
+  // con red restaurada, el reintento confirmar y limpia el pendiente
+  await page.unroute('**/historias/*/confirmar');
   await btnConfirmar.click();
   await expect(page.getByText('Historia clínica confirmada y guardada')).toBeVisible();
+  const limpio = await page.evaluate(
+    (id) => localStorage.getItem(`scribemed_pendiente_${id}`),
+    historiaId
+  );
+  expect(limpio).toBeNull();
   await expect(page.getByText('historia confirmada')).toBeVisible();
 
   // ── 7. Pestaña JSON FHIR ────────────────────────────────────────
@@ -148,10 +195,12 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   expect(parsed.resourceType).toBe('Bundle');
   expect(parsed.entry.length).toBeGreaterThanOrEqual(4);
 
-  // HU13: historial de ediciones visible (aun sin ediciones)
+  // HU13: la edicion HU11 quedo registrada en el historial
   await expect(page.locator('details.historial summary')).toBeVisible();
   await page.locator('details.historial summary').click(); // expandir
-  await expect(page.getByText('Sin ediciones registradas aun.')).toBeVisible();
+  await expect(page.locator('.audit-entrada').first()).toContainText(
+    'motivo_consulta'
+  );
 
   // HU28: descarga del Bundle FHIR como .json
   const dlPromise = page.waitForEvent('download');

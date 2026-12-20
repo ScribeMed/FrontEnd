@@ -23,6 +23,8 @@ export interface Consulta {
   status: string;
   transcription: string | null;
   consentimiento?: boolean;
+  /** HU22: confianza ASR (promedio avg_logprob; negativo, cerca de 0 = mejor). */
+  confianza_asr?: number | null;
   created_at?: string;
   updated_at?: string;
 }
@@ -33,6 +35,8 @@ export interface Entity {
   label_name: string;
   start: number;
   end: number;
+  /** HU22: origen de la entidad (alta = regla, baja = NER estadistico). */
+  confianza?: string;
 }
 
 export interface EntitiesResponse {
@@ -52,6 +56,8 @@ export interface HistoriaClinica {
   tratamiento: string;
   seguimiento: string;
   alergias: string[];
+  /** HU22: puntos dudosos de la transcripcion para revision manual. */
+  dudas?: string[];
 }
 
 export interface HistoriaGenerada {
@@ -179,6 +185,20 @@ export class ConsultaService {
       this.http.put<{ id: number; status: string }>(
         `${environment.apiUrl}/historias/${historiaId}/fhir`,
         fhir,
+        { headers: this.headers }
+      )
+    );
+  }
+
+  /** HU11: actualiza un campo de la vista de historia (edicion con "Aplicar"). */
+  async updateContenido(
+    historiaId: number,
+    campos: Partial<HistoriaClinica>
+  ): Promise<HistoriaGenerada> {
+    return firstValueFrom(
+      this.http.put<HistoriaGenerada>(
+        `${environment.apiUrl}/historias/${historiaId}/contenido`,
+        { campos },
         { headers: this.headers }
       )
     );
