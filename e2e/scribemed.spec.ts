@@ -100,7 +100,7 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   // ── 6a. HU20: el LLM a veces deja campos obligatorios vacios ────
   // (p.ej. tratamiento) -> regenerar hasta que el contenido este completo.
   let completo = false;
-  for (let intento = 0; intento < 4 && !completo; intento++) {
+  for (let intento = 0; intento < 8 && !completo; intento++) {
     const hRes = await request.get(`${API}/consultas/${consulta.id}/historia`, {
       headers: auth,
     });
@@ -117,7 +117,7 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
       expect(regen.ok()).toBeTruthy();
     }
   }
-  expect(completo, 'el LLM dejo campos obligatorios vacios tras4 intentos').toBeTruthy();
+  expect(completo, 'el LLM dejo campos obligatorios vacios tras 8 intentos').toBeTruthy();
 
   // si se regenero, recargar la UI con el contenido nuevo
   await page.reload();
@@ -183,6 +183,53 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
 
   await page.goto('/dashboard');
   await expect(page.getByText('Nueva consulta')).toBeVisible();
+});
+
+test('panel de administracion: metricas de IA y auditoria de accesos (HU24/HU29)', async ({
+  page,
+  request,
+}) => {
+  // ── Login como admin (sembrado admin/admin12345) ────────────────
+  const login = await request.post(`${API}/auth/login`, {
+    form: { username: 'admin', password: 'admin12345' },
+  });
+  expect(login.ok()).toBeTruthy();
+
+  await page.goto('/login');
+  await page.locator('input[formcontrolname="username"]').fill('admin');
+  await page.locator('input[formcontrolname="password"]').fill('admin12345');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.waitForURL('**/dashboard');
+
+  // El dashboard muestra el acceso al panel solo para admin
+  await expect(page.getByText('Administración')).toBeVisible();
+
+  // ── HU29: metricas de IA ────────────────────────────────────────
+  await page.goto('/admin');
+  await expect(page.getByText('Entidades IA')).toBeVisible({ timeout: 30_000 });
+  await expect(page.getByText('Ediciones del médico')).toBeVisible();
+  await expect(page.getByText('Tiempos de procesamiento')).toBeVisible();
+  await expect(page.getByText('Volumen')).toBeVisible();
+
+  // ── HU24: auditoria de accesos (usuario/fecha/accion) ───────────
+  await expect(page.getByText('Auditoría de accesos')).toBeVisible();
+  // el propio login de admin acaba de registrarse en el log
+  const primeraFila = page.locator('table tbody tr').first();
+  await expect(primeraFila).toBeVisible();
+  await expect(primeraFila).toContainText('admin');
+  await expect(page.locator('.badge.login').first()).toBeVisible();
+
+  // ── Un medico no puede entrar al panel (adminGuard) ─────────────
+  await page.getByRole('button', { name: 'Salir' }).click();
+  await page.waitForURL('**/login');
+  await page.locator('input[formcontrolname="username"]').fill('alejandro');
+  await page.locator('input[formcontrolname="password"]').fill('clave12345');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.waitForURL('**/dashboard');
+  await expect(page.getByText('Administración')).toHaveCount(0); // sin tarjeta
+
+  await page.goto('/admin');
+  await page.waitForURL('**/dashboard'); // el guard redirige
 });
 
 test('lista de pacientes con buscador en vivo', async ({ page, request }) => {

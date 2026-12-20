@@ -31,6 +31,13 @@ import { PacienteService, Patient } from '../../core/paciente.service';
             <span class="titulo">Pacientes</span>
             <span class="desc">Buscar y ver el historial de cada paciente</span>
           </a>
+          @if (auth.user()?.role === 'admin') {
+            <a class="card accion" routerLink="/admin">
+              <span class="icono">⚙️</span>
+              <span class="titulo">Administración</span>
+              <span class="desc">Métricas de IA y auditoría de accesos</span>
+            </a>
+          }
         </section>
 
         <section class="card lista">
