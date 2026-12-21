@@ -24,7 +24,16 @@ import { PacienteService, Patient, PatientConsulta } from '../../core/paciente.s
           <div class="card"><p class="error">{{ error() }}</p></div>
         } @else if (patient()) {
           <section class="card">
-            <h2>{{ patient()!.last_name }}, {{ patient()!.first_name }}</h2>
+            <div class="ficha-cabecera">
+              <h2>{{ patient()!.last_name }}, {{ patient()!.first_name }}</h2>
+              <a
+                class="btn-nueva"
+                routerLink="/grabacion"
+                [queryParams]="{ patient_id: patient()!.id }"
+              >
+                🎙️ Nueva consulta
+              </a>
+            </div>
             <div class="datos">
               <div><span class="etiqueta">DNI</span><p>{{ patient()!.dni }}</p></div>
               <div>
@@ -126,6 +135,26 @@ import { PacienteService, Patient, PatientConsulta } from '../../core/paciente.s
       h2 {
         margin-top: 0;
         color: #1a5fb4;
+      }
+      .ficha-cabecera {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: 1rem;
+        flex-wrap: wrap;
+        margin-bottom: 1rem;
+      }
+      .btn-nueva {
+        background: #1a5fb4;
+        color: #fff;
+        padding: 0.55rem 1.1rem;
+        border-radius: 8px;
+        text-decoration: none;
+        font-size: 0.9rem;
+        white-space: nowrap;
+      }
+      .btn-nueva:hover {
+        background: #174e94;
       }
       h3 {
         margin-top: 0;

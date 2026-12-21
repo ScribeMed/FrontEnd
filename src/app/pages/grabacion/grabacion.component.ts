@@ -1,8 +1,9 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router } from '@angular/router';
+import { ActivatedRoute, Router } from '@angular/router';
 import { AudioService, RecordingState } from '../../core/audio.service';
 import { ConsultaService, Entity, HistoriaGenerada } from '../../core/consulta.service';
+import { PacienteService, Patient } from '../../core/paciente.service';
 
 type Step =
   | 'paciente'
@@ -29,24 +30,52 @@ type Step =
           <section class="card">
             <h2>1. Datos del paciente</h2>
             <form [formGroup]="patientForm" (ngSubmit)="startRecording()" class="grid">
-              <label>Nombre
-                <input formControlName="first_name" />
-              </label>
-              <label>Apellido
-                <input formControlName="last_name" />
-              </label>
-              <label>DNI
-                <input formControlName="dni" maxlength="15" />
-              </label>
-              <label>Fecha de nacimiento
-                <input formControlName="birth_date" type="date" />
-              </label>
-              <label>Sexo
-                <select formControlName="sex">
-                  <option value="F">Femenino</option>
-                  <option value="M">Masculino</option>
-                </select>
-              </label>
+              @if (pacienteExistente()) {
+                <!-- Paciente de una cita anterior: se crea una 2a consulta -->
+                <div class="paciente-ok">
+                  ✅ <strong>Paciente existente</strong>:
+                  {{ pacienteExistente()!.last_name }},
+                  {{ pacienteExistente()!.first_name }} — DNI
+                  {{ pacienteExistente()!.dni }} · {{ edadPaciente() }}
+                  <br />
+                  Se creará una <strong>nueva consulta</strong> para este paciente
+                  (quedará agrupada en su historial).
+                </div>
+              } @else {
+                <label>Nombre
+                  <input formControlName="first_name" />
+                </label>
+                <label>Apellido
+                  <input formControlName="last_name" />
+                </label>
+                <label>DNI
+                  <input formControlName="dni" maxlength="15" />
+                </label>
+                <label>Fecha de nacimiento
+                  <input formControlName="birth_date" type="date" />
+                </label>
+                <label>Sexo
+                  <select formControlName="sex">
+                    <option value="F">Femenino</option>
+                    <option value="M">Masculino</option>
+                  </select>
+                </label>
+
+                <!-- Reutilizar paciente de una cita anterior (evita el 409 de DNI) -->
+                <div class="buscar-fila">
+                  <button
+                    type="button"
+                    class="secundario"
+                    (click)="buscarPaciente()"
+                    [disabled]="busy() || patientForm.controls.dni.value.length < 8"
+                  >
+                    🔍 Buscar paciente por DNI
+                  </button>
+                  @if (msgBusqueda()) {
+                    <span class="msg-busqueda">{{ msgBusqueda() }}</span>
+                  }
+                </div>
+              }
 
               <!-- HU17: consentimiento informado (atestado por el medico) -->
               <label class="consentimiento">
@@ -62,9 +91,29 @@ type Step =
                 </p>
               }
 
-              <button type="submit" [disabled]="patientForm.invalid || busy()">
-                Iniciar grabación
-              </button>
+              <div class="acciones-form">
+                <button
+                  type="submit"
+                  [disabled]="
+                    busy() ||
+                    (pacienteExistente()
+                      ? patientForm.controls.consent.invalid
+                      : patientForm.invalid)
+                  "
+                >
+                  Iniciar grabación
+                </button>
+                @if (pacienteExistente()) {
+                  <button
+                    type="button"
+                    class="secundario"
+                    (click)="cambiarPaciente()"
+                    [disabled]="busy()"
+                  >
+                    Elegir otro paciente
+                  </button>
+                }
+              </div>
             </form>
           </section>
         }
@@ -325,6 +374,38 @@ type Step =
         border-radius: 8px;
         padding: 0.6rem 0.9rem;
       }
+      .paciente-ok {
+        grid-column: 1 / -1;
+        font-size: 0.95rem;
+        line-height: 1.6;
+        color: #1b5e20;
+        background: #e8f5e9;
+        border: 1px solid #a5d6a7;
+        border-left: 4px solid #2e7d32;
+        border-radius: 8px;
+        padding: 0.75rem 0.9rem;
+      }
+      .buscar-fila {
+        grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: 0.8rem;
+        flex-wrap: wrap;
+      }
+      .msg-busqueda {
+        font-size: 0.85rem;
+        color: #e65100;
+      }
+      .acciones-form {
+        grid-column: 1 / -1;
+        display: flex;
+        gap: 0.8rem;
+      }
+      button.secundario {
+        background: #fff;
+        color: #1a5fb4;
+        border: 1px solid #1a5fb4;
+      }
       label {
         display: flex;
         flex-direction: column;
@@ -517,7 +598,9 @@ type Step =
 export class GrabacionComponent {
   private readonly fb = inject(FormBuilder);
   private readonly consultas = inject(ConsultaService);
+  private readonly pacientes = inject(PacienteService);
   private readonly router = inject(Router);
+  private readonly route = inject(ActivatedRoute);
 
   readonly audio = inject(AudioService);
 
@@ -528,6 +611,24 @@ export class GrabacionComponent {
   readonly entities = signal<Entity[]>([]);
   readonly generating = signal(false);
   readonly historia = signal<HistoriaGenerada | null>(null);
+
+  /** HU: paciente existente reutilizado (2a cita) o llegado por ?patient_id=. */
+  readonly pacienteExistente = signal<Patient | null>(null);
+  readonly msgBusqueda = signal<string | null>(null);
+
+  constructor() {
+    // Enlace "Nueva consulta" desde la ficha del paciente (?patient_id=X)
+    const pid = Number(this.route.snapshot.queryParamMap.get('patient_id'));
+    if (pid) {
+      void this.pacientes
+        .get(pid)
+        .then((p) => {
+          this.pacienteExistente.set(p);
+          this.rellenarCampos(p);
+        })
+        .catch(() => this.error.set('No se pudo cargar el paciente indicado'));
+    }
+  }
 
   /** Conteo de recursos FHIR por tipo, con etiqueta en espanol. */
   readonly fhirChips = computed(() => {
@@ -596,16 +697,38 @@ export class GrabacionComponent {
   });
 
   async startRecording(): Promise<void> {
-    if (this.patientForm.invalid) return;
+    const consent = this.patientForm.controls.consent.value;
+    if (this.pacienteExistente()) {
+      if (this.patientForm.controls.consent.invalid) return;
+    } else if (this.patientForm.invalid) {
+      return;
+    }
     this.busy.set(true);
     this.error.set(null);
     try {
-      const data = this.patientForm.getRawValue();
-      const { consent, ...pacienteData } = data;
-      const patient = await this.consultas.createPatient({
-        ...pacienteData,
-        sex: data.sex as 'M' | 'F',
-      });
+      let patient = this.pacienteExistente();
+      if (!patient) {
+        const data = this.patientForm.getRawValue();
+        try {
+          patient = await this.consultas.createPatient({
+            first_name: data.first_name,
+            last_name: data.last_name,
+            dni: data.dni,
+            birth_date: data.birth_date,
+            sex: data.sex as 'M' | 'F',
+          });
+        } catch (err: any) {
+          // DNI ya registrado (2a cita): reutiliza el paciente existente
+          if (err?.status === 409) {
+            const existente = await this.buscarPorDni(data.dni.trim());
+            if (!existente) throw err;
+            patient = existente;
+            this.pacienteExistente.set(existente);
+          } else {
+            throw err;
+          }
+        }
+      }
       const consulta = await this.consultas.createConsulta(patient.id, consent);
       this.consultaId = consulta.id;
       await this.audio.start();
@@ -615,6 +738,61 @@ export class GrabacionComponent {
     } finally {
       this.busy.set(false);
     }
+  }
+
+  /** Busca un paciente existente por DNI (evita el 409 de DNI duplicado). */
+  async buscarPaciente(): Promise<void> {
+    const dni = this.patientForm.controls.dni.value.trim();
+    if (dni.length < 8) return;
+    this.busy.set(true);
+    this.error.set(null);
+    this.msgBusqueda.set(null);
+    try {
+      const existente = await this.buscarPorDni(dni);
+      if (existente) {
+        this.pacienteExistente.set(existente);
+        this.rellenarCampos(existente);
+      } else {
+        this.msgBusqueda.set(
+          'No existe paciente con ese DNI — se registrará como nuevo paciente'
+        );
+      }
+    } catch (err: any) {
+      this.error.set(err?.error?.detail ?? 'No se pudo buscar el paciente');
+    } finally {
+      this.busy.set(false);
+    }
+  }
+
+  private async buscarPorDni(dni: string): Promise<Patient | null> {
+    const lista = await this.pacientes.list();
+    return lista.find((p) => p.dni === dni) ?? null;
+  }
+
+  private rellenarCampos(p: Patient): void {
+    this.patientForm.patchValue({
+      first_name: p.first_name,
+      last_name: p.last_name,
+      birth_date: p.birth_date,
+      sex: p.sex,
+    });
+  }
+
+  cambiarPaciente(): void {
+    this.pacienteExistente.set(null);
+    this.msgBusqueda.set(null);
+    this.error.set(null);
+  }
+
+  edadPaciente(): string {
+    const p = this.pacienteExistente();
+    if (!p) return '';
+    const nacimiento = new Date(p.birth_date);
+    const hoy = new Date();
+    let anios = hoy.getFullYear() - nacimiento.getFullYear();
+    const m = hoy.getMonth() - nacimiento.getMonth();
+    if (m < 0 || (m === 0 && hoy.getDate() < nacimiento.getDate())) anios--;
+    return `${anios} años`;
   }
 
   async finishRecording(): Promise<void> {
@@ -668,6 +846,8 @@ export class GrabacionComponent {
     this.entities.set([]);
     this.historia.set(null);
     this.consultaId = null;
+    this.pacienteExistente.set(null);
+    this.msgBusqueda.set(null);
     this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F', consent: false });
     this.step.set('paciente');
   }

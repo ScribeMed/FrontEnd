@@ -306,3 +306,80 @@ test('lista de pacientes con buscador en vivo', async ({ page, request }) => {
   await search.fill('zzzznoexiste');
   await expect(page.getByText(/Sin resultados para/)).toBeVisible();
 });
+
+test('paciente existente admite una segunda consulta y el panel agrupa por paciente', async ({
+  page,
+  request,
+}) => {
+  const login = await request.post(`${API}/auth/login`, {
+    form: { username: 'alejandro', password: 'clave12345' },
+  });
+  expect(login.ok()).toBeTruthy();
+  const { access_token: token } = await login.json();
+  const auth = { Authorization: `Bearer ${token}` };
+
+  await page.goto('/login');
+  await page.locator('input[formcontrolname="username"]').fill('alejandro');
+  await page.locator('input[formcontrolname="password"]').fill('clave12345');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.waitForURL('**/dashboard');
+
+  // ── Paciente con 2 consultas creadas via API ─────────────────────
+  const dni = `8${Date.now()}`.slice(0, 15);
+  const pRes = await request.post(`${API}/pacientes`, {
+    headers: auth,
+    data: {
+      first_name: 'Segunda',
+      last_name: 'Cita',
+      dni,
+      birth_date: '1985-04-12',
+      sex: 'F',
+    },
+  });
+  expect(pRes.ok()).toBeTruthy();
+  const paciente = await pRes.json();
+  for (let i = 0; i < 2; i++) {
+    const cRes = await request.post(`${API}/consultas`, {
+      headers: auth,
+      data: { patient_id: paciente.id, consentimiento: true },
+    });
+    expect(cRes.ok()).toBeTruthy();
+  }
+
+  // ── Dashboard: las consultas quedan agrupadas por paciente ──────
+  await page.goto('/dashboard');
+  const grupo = page.locator('tr.grupo', { hasText: 'Cita, Segunda' });
+  await expect(grupo).toBeVisible();
+  await expect(grupo).toContainText('2 consultas');
+  await expect(grupo).toContainText('Ver ficha →');
+
+  // ── Ficha del paciente: boton "Nueva consulta" ───────────────────
+  await page.goto(`/pacientes/${paciente.id}`);
+  await expect(page.getByRole('link', { name: /Nueva consulta/ })).toBeVisible();
+
+  // ── Flujo con paciente ya existente (?patient_id=) ───────────────
+  await page.goto(`/grabacion?patient_id=${paciente.id}`);
+  await expect(page.getByText('Paciente existente')).toBeVisible();
+  await expect(page.getByText(/Segunda/)).toBeVisible();
+  // no pide volver a digitar los datos del paciente
+  await expect(page.locator('input[formcontrolname="first_name"]')).toHaveCount(0);
+  // sin consentimiento no se puede iniciar
+  await expect(page.getByRole('button', { name: 'Iniciar grabación' })).toBeDisabled();
+  await page.locator('input[formcontrolname="consent"]').check();
+  await expect(page.getByRole('button', { name: 'Iniciar grabación' })).toBeEnabled();
+
+  // ── Busqueda por DNI en "Nueva consulta" ─────────────────────────
+  await page.goto('/grabacion');
+  await page.locator('input[formcontrolname="dni"]').fill(dni);
+  await page.getByRole('button', { name: /Buscar paciente por DNI/ }).click();
+  await expect(page.getByText('Paciente existente')).toBeVisible();
+  await expect(page.getByRole('button', { name: 'Elegir otro paciente' })).toBeVisible();
+
+  // DNI inexistente → aviso de registro nuevo
+  await page.getByRole('button', { name: 'Elegir otro paciente' }).click();
+  await page.locator('input[formcontrolname="dni"]').fill('77777777');
+  await page.getByRole('button', { name: /Buscar paciente por DNI/ }).click();
+  await expect(
+    page.getByText(/No existe paciente con ese DNI/)
+  ).toBeVisible();
+});

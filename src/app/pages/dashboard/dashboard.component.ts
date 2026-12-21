@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
@@ -41,7 +41,7 @@ import { PacienteService, Patient } from '../../core/paciente.service';
         </section>
 
         <section class="card lista">
-          <h2>Últimas consultas</h2>
+          <h2>Últimas consultas <span class="muted">(agrupadas por paciente)</span></h2>
           @if (loading()) {
             <p class="muted">Cargando...</p>
           } @else if (error()) {
@@ -53,25 +53,37 @@ import { PacienteService, Patient } from '../../core/paciente.service';
               <thead>
                 <tr>
                   <th>#</th>
-                  <th>Paciente</th>
                   <th>Fecha</th>
                   <th>Estado</th>
                   <th></th>
                 </tr>
               </thead>
               <tbody>
-                @for (c of consultas(); track c.id) {
-                  <tr>
-                    <td>{{ c.id }}</td>
-                    <td>{{ nombrePaciente(c.patient_id) }}</td>
-                    <td>{{ c.created_at | date: 'dd/MM HH:mm' }}</td>
-                    <td>
-                      <span class="badge" [class]="'badge ' + c.status">{{ c.status }}</span>
-                    </td>
-                    <td>
-                      <a class="link" [routerLink]="['/consultas', c.id]">Abrir →</a>
+                @for (g of grupos(); track g.patientId) {
+                  <tr class="grupo">
+                    <td colspan="4">
+                      👤 <strong>{{ g.nombre }}</strong>
+                      <span class="grupo-count">
+                        {{ g.consultas.length }}
+                        {{ g.consultas.length === 1 ? 'consulta' : 'consultas' }}
+                      </span>
+                      <a class="link" [routerLink]="['/pacientes', g.patientId]">
+                        Ver ficha →
+                      </a>
                     </td>
                   </tr>
+                  @for (c of g.consultas; track c.id) {
+                    <tr>
+                      <td>{{ c.id }}</td>
+                      <td>{{ c.created_at | date: 'dd/MM HH:mm' }}</td>
+                      <td>
+                        <span class="badge" [class]="'badge ' + c.status">{{ c.status }}</span>
+                      </td>
+                      <td>
+                        <a class="link" [routerLink]="['/consultas', c.id]">Abrir →</a>
+                      </td>
+                    </tr>
+                  }
                 }
               </tbody>
             </table>
@@ -182,6 +194,21 @@ import { PacienteService, Patient } from '../../core/paciente.service';
         letter-spacing: 0.05em;
         color: #667;
       }
+      tr.grupo td {
+        background: #eef3fb;
+        border-bottom: 1px solid #dce6f5;
+        padding-top: 0.75rem;
+      }
+      .grupo-count {
+        display: inline-block;
+        margin: 0 0.75rem;
+        font-size: 0.72rem;
+        background: #dce6f5;
+        color: #174e94;
+        padding: 0.15rem 0.55rem;
+        border-radius: 999px;
+        font-weight: 600;
+      }
       .badge {
         font-size: 0.72rem;
         padding: 0.2rem 0.55rem;
@@ -229,24 +256,45 @@ export class DashboardComponent {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
 
-  private pacientes = new Map<number, Patient>();
+  private readonly pacientes = signal<Map<number, Patient>>(new Map());
 
   constructor() {
     void this.load();
   }
 
   nombrePaciente(patientId: number): string {
-    const p = this.pacientes.get(patientId);
+    const p = this.pacientes().get(patientId);
     return p ? `${p.last_name}, ${p.first_name}` : `#${patientId}`;
   }
 
+  /** Consultas agrupadas por paciente (mas reciente primero). */
+  readonly grupos = computed(() => {
+    const mapa = new Map<
+      number,
+      { patientId: number; nombre: string; consultas: Consulta[] }
+    >();
+    for (const c of this.consultas()) {
+      let g = mapa.get(c.patient_id);
+      if (!g) {
+        g = {
+          patientId: c.patient_id,
+          nombre: this.nombrePaciente(c.patient_id),
+          consultas: [],
+        };
+        mapa.set(c.patient_id, g);
+      }
+      g.consultas.push(c);
+    }
+    return [...mapa.values()];
+  });
+
   private async load(): Promise<void> {
     try {
+      const pacientes = await this.pacienteService.list();
+      this.pacientes.set(new Map(pacientes.map((p) => [p.id, p])));
+
       const consultas = await this.consultaService.list();
       this.consultas.set(consultas.slice(0, 8));
-
-      const pacientes = await this.pacienteService.list();
-      this.pacientes = new Map(pacientes.map((p) => [p.id, p]));
     } catch (err: any) {
       this.error.set(err?.error?.detail ?? 'No se pudo cargar el panel');
     } finally {
