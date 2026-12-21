@@ -2,50 +2,59 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PacienteService, Patient } from '../../core/paciente.service';
+import { IconComponent } from '../../shared/icon.component';
 
 @Component({
   selector: 'app-pacientes',
   standalone: true,
-  imports: [RouterLink, FormsModule],
+  imports: [RouterLink, FormsModule, IconComponent],
   template: `
-    <div class="page">
-      <header>
-        <h1>ScribeMed — Pacientes</h1>
-        <nav>
-          <a routerLink="/dashboard">Panel</a>
-          <a routerLink="/grabacion" class="cta">🎙️ Nueva consulta</a>
-        </nav>
-      </header>
+    <div class="page fade-up">
+      <div class="page-head">
+        <p class="muted">
+          Busca por nombre, apellido o DNI y abre el historial completo del paciente
+        </p>
+        <a class="btn" routerLink="/grabacion">
+          <app-icon name="mic" [size]="18" /> Nueva consulta
+        </a>
+      </div>
 
-      <main>
-        <section class="card">
-          <div class="toolbar">
-            <input
-              type="search"
-              placeholder="Buscar por nombre, apellido o DNI..."
-              [ngModel]="query()"
-              (ngModelChange)="query.set($event)"
-            />
-            <span class="count">{{ filtered().length }} paciente(s)</span>
-          </div>
+      <section class="card">
+        <div class="toolbar">
+          <span class="search-icon">
+            <app-icon name="search" [size]="20" />
+          </span>
+          <input
+            type="search"
+            placeholder="Buscar por nombre, apellido o DNI..."
+            aria-label="Buscar pacientes"
+            [ngModel]="query()"
+            (ngModelChange)="query.set($event)"
+          />
+          <span class="count">
+            <strong>{{ filtered().length }}</strong>
+            paciente(s)
+          </span>
+        </div>
 
-          @if (loading()) {
-            <div class="center"><div class="spinner"></div><p>Cargando...</p></div>
-          } @else if (error()) {
-            <p class="error">{{ error() }}</p>
-          } @else if (filtered().length === 0) {
-            <p class="empty">
-              @if (query()) {
-                Sin resultados para "{{ query() }}"
-              } @else {
-                Aun no hay pacientes registrados.
-              }
-            </p>
-          } @else {
+        @if (loading()) {
+          <div class="center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
+        } @else if (error()) {
+          <p class="error">{{ error() }}</p>
+        } @else if (filtered().length === 0) {
+          <p class="empty">
+            @if (query()) {
+              Sin resultados para "{{ query() }}"
+            } @else {
+              Aún no hay pacientes registrados.
+            }
+          </p>
+        } @else {
+          <div class="table-wrap">
             <table>
               <thead>
                 <tr>
-                  <th>Nombre</th>
+                  <th>Paciente</th>
                   <th>DNI</th>
                   <th>Fecha nac.</th>
                   <th>Sexo</th>
@@ -55,139 +64,108 @@ import { PacienteService, Patient } from '../../core/paciente.service';
               <tbody>
                 @for (p of filtered(); track p.id) {
                   <tr>
-                    <td>{{ p.last_name }}, {{ p.first_name }}</td>
+                    <td>
+                      <span class="persona">
+                        <span class="ini">{{ p.last_name.charAt(0) }}{{ p.first_name.charAt(0) }}</span>
+                        <span>
+                          <strong>{{ p.last_name }}, {{ p.first_name }}</strong>
+                        </span>
+                      </span>
+                    </td>
                     <td class="mono">{{ p.dni }}</td>
                     <td>{{ p.birth_date }}</td>
-                    <td>{{ p.sex === 'F' ? 'F' : 'M' }}</td>
                     <td>
+                      <span class="badge">{{ p.sex === 'F' ? 'F' : 'M' }}</span>
+                    </td>
+                    <td class="right">
                       <a class="link" [routerLink]="['/pacientes', p.id]">Ver historial →</a>
                     </td>
                   </tr>
                 }
               </tbody>
             </table>
-          }
-        </section>
-      </main>
+          </div>
+        }
+      </section>
     </div>
   `,
   styles: [
     `
-      .page {
-        font-family: system-ui, sans-serif;
-        min-height: 100vh;
-        background: #f4f6fb;
+      .page-head {
+        margin-bottom: var(--sp-4);
       }
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1rem 2rem;
-        background: #1a5fb4;
-        color: #fff;
-      }
-      h1 {
+      .page-head p {
         margin: 0;
-        font-size: 1.2rem;
+        max-width: 52ch;
       }
-      nav {
-        display: flex;
-        gap: 1rem;
-        align-items: center;
-      }
-      nav a {
-        color: #fff;
-        text-decoration: none;
-        font-size: 0.9rem;
-      }
-      nav .cta {
-        background: #fff;
-        color: #1a5fb4;
-        padding: 0.4rem 0.9rem;
-        border-radius: 6px;
-      }
-      main {
-        max-width: 960px;
-        margin: 2rem auto;
-        padding: 0 1rem;
-      }
-      .card {
-        background: #fff;
-        border-radius: 12px;
-        padding: 1.5rem 2rem;
-        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
-      }
+
       .toolbar {
         display: flex;
-        gap: 1rem;
+        gap: var(--sp-3);
         align-items: center;
-        margin-bottom: 1rem;
+        margin-bottom: var(--sp-4);
+        position: relative;
       }
-      input {
+      .search-icon {
+        position: absolute;
+        left: 0.75rem;
+        display: grid;
+        place-items: center;
+        color: var(--ink-400);
+        pointer-events: none;
+      }
+      .toolbar input {
         flex: 1;
-        padding: 0.7rem 0.9rem;
-        border: 1px solid #ccd;
-        border-radius: 8px;
-        font-size: 0.95rem;
+        padding-left: 2.5rem;
+        min-width: 0;
       }
       .count {
-        color: #667;
-        font-size: 0.85rem;
+        color: var(--ink-500);
+        font-size: var(--fs-sm);
         white-space: nowrap;
       }
-      table {
-        width: 100%;
-        border-collapse: collapse;
+      .count strong {
+        color: var(--ink-900);
+        font-size: var(--fs-lg);
       }
-      th,
-      td {
-        text-align: left;
-        padding: 0.7rem 0.5rem;
-        border-bottom: 1px solid #eef;
+
+      .persona {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-3);
       }
-      th {
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #667;
-      }
-      .mono {
-        font-family: ui-monospace, monospace;
-      }
-      .link {
-        color: #1a5fb4;
-        text-decoration: none;
-        font-size: 0.9rem;
-      }
-      .link:hover {
-        text-decoration: underline;
-      }
-      .center {
-        text-align: center;
-        color: #667;
-      }
-      .spinner {
-        width: 40px;
-        height: 40px;
-        margin: 1rem auto;
-        border: 4px solid #dde;
-        border-top-color: #1a5fb4;
+      .ini {
+        width: 34px;
+        height: 34px;
         border-radius: 50%;
-        animation: spin 0.9s linear infinite;
+        background: var(--primary-100);
+        color: var(--primary-800);
+        font-size: var(--fs-xs);
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        text-transform: uppercase;
+        flex-shrink: 0;
       }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
+      .right {
+        text-align: right;
+        white-space: nowrap;
+      }
+
+      /* Móvil: la barra de búsqueda se apila */
+      @media (max-width: 640px) {
+        .toolbar {
+          flex-wrap: wrap;
         }
-      }
-      .error {
-        color: #c0392b;
-        text-align: center;
-      }
-      .empty {
-        color: #667;
-        text-align: center;
-        padding: 2rem 0;
+        .toolbar input {
+          flex-basis: 100%;
+        }
+        .count {
+          margin-left: auto;
+        }
+        .page-head .btn {
+          width: 100%;
+        }
       }
     `,
   ],

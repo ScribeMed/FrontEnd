@@ -4,6 +4,7 @@ import { ActivatedRoute, Router } from '@angular/router';
 import { AudioService, RecordingState } from '../../core/audio.service';
 import { ConsultaService, Entity, HistoriaGenerada } from '../../core/consulta.service';
 import { PacienteService, Patient } from '../../core/paciente.service';
+import { IconComponent } from '../../shared/icon.component';
 
 type Step =
   | 'paciente'
@@ -13,589 +14,758 @@ type Step =
   | 'generando'
   | 'historia';
 
+const PASOS = [
+  { label: 'Paciente', icon: 'person' },
+  { label: 'Grabación', icon: 'mic' },
+  { label: 'Transcripción', icon: 'description' },
+  { label: 'Historia', icon: 'clinical_notes' },
+];
+
 @Component({
   selector: 'app-grabacion',
   standalone: true,
-  imports: [ReactiveFormsModule],
+  imports: [ReactiveFormsModule, IconComponent],
   template: `
-    <div class="page">
-      <header>
-        <h1>ScribeMed — Nueva consulta</h1>
-        <button class="back" (click)="goBack()">Volver</button>
-      </header>
+    <div class="page fade-up">
+      <!-- Asistente de pasos -->
+      <ol class="pasos" aria-label="Progreso de la consulta">
+        @for (p of PASOS; track p.label; let i = $index) {
+          <li
+            [class.activo]="i === faseIndex()"
+            [class.hecho]="i < faseIndex()"
+          >
+            <span class="paso-marca">
+              @if (i < faseIndex()) {
+                <app-icon name="check" [size]="15" [fill]="true" />
+              } @else {
+                <span class="paso-num">{{ i + 1 }}</span>
+              }
+            </span>
+            <span class="paso-label">{{ p.label }}</span>
+          </li>
+        }
+      </ol>
 
-      <main>
-        <!-- PASO 1: Datos del paciente -->
-        @if (step() === 'paciente') {
-          <section class="card">
-            <h2>1. Datos del paciente</h2>
-            <form [formGroup]="patientForm" (ngSubmit)="startRecording()" class="grid">
-              @if (pacienteExistente()) {
-                <!-- Paciente de una cita anterior: se crea una 2a consulta -->
-                <div class="paciente-ok">
-                  ✅ <strong>Paciente existente</strong>:
+      <!-- PASO 1: Datos del paciente -->
+      @if (step() === 'paciente') {
+        <section class="card">
+          <h2>
+            <app-icon name="person" [size]="22" />
+            Datos del paciente
+          </h2>
+          <form [formGroup]="patientForm" (ngSubmit)="startRecording()" class="grid">
+            @if (pacienteExistente()) {
+              <!-- Paciente de una cita anterior: se crea una 2a consulta -->
+              <div class="paciente-ok">
+                <app-icon name="check_circle" [size]="18" [fill]="true" />
+                <span>
+                  <strong>Paciente existente</strong>:
                   {{ pacienteExistente()!.last_name }},
                   {{ pacienteExistente()!.first_name }} — DNI
                   {{ pacienteExistente()!.dni }} · {{ edadPaciente() }}
-                  <br />
+                </span>
+                <span class="paciente-ok-nota">
                   Se creará una <strong>nueva consulta</strong> para este paciente
                   (quedará agrupada en su historial).
-                </div>
-              } @else {
-                <label>Nombre
-                  <input formControlName="first_name" />
-                </label>
-                <label>Apellido
-                  <input formControlName="last_name" />
-                </label>
-                <label>DNI
-                  <input formControlName="dni" maxlength="15" />
-                </label>
-                <label>Fecha de nacimiento
-                  <input formControlName="birth_date" type="date" />
-                </label>
-                <label>Sexo
-                  <select formControlName="sex">
-                    <option value="F">Femenino</option>
-                    <option value="M">Masculino</option>
-                  </select>
-                </label>
-
-                <!-- Reutilizar paciente de una cita anterior (evita el 409 de DNI) -->
-                <div class="buscar-fila">
-                  <button
-                    type="button"
-                    class="secundario"
-                    (click)="buscarPaciente()"
-                    [disabled]="busy() || patientForm.controls.dni.value.length < 8"
-                  >
-                    🔍 Buscar paciente por DNI
-                  </button>
-                  @if (msgBusqueda()) {
-                    <span class="msg-busqueda">{{ msgBusqueda() }}</span>
-                  }
-                </div>
-              }
-
-              <!-- HU17: consentimiento informado (atestado por el medico) -->
-              <label class="consentimiento">
-                <input type="checkbox" formControlName="consent" />
-                <span>
-                  El paciente brindó <strong>consentimiento verbal</strong> para la
-                  grabación (el médico da fe de la aceptación del paciente)
                 </span>
+              </div>
+            } @else {
+              <label>Nombre
+                <input formControlName="first_name" />
               </label>
-              @if (patientForm.controls.consent.invalid) {
-                <p class="aviso-consent">
-                  Se requiere consentimiento del paciente para iniciar la captura de audio
-                </p>
-              }
+              <label>Apellido
+                <input formControlName="last_name" />
+              </label>
+              <label>DNI
+                <input formControlName="dni" maxlength="15" />
+              </label>
+              <label>Fecha de nacimiento
+                <input formControlName="birth_date" type="date" />
+              </label>
+              <label>Sexo
+                <select formControlName="sex">
+                  <option value="F">Femenino</option>
+                  <option value="M">Masculino</option>
+                </select>
+              </label>
 
-              <div class="acciones-form">
+              <!-- Reutilizar paciente de una cita anterior (evita el 409 de DNI) -->
+              <div class="buscar-fila">
                 <button
-                  type="submit"
-                  [disabled]="
-                    busy() ||
-                    (pacienteExistente()
-                      ? patientForm.controls.consent.invalid
-                      : patientForm.invalid)
-                  "
+                  type="button"
+                  class="btn btn-ghost"
+                  (click)="buscarPaciente()"
+                  [disabled]="busy() || patientForm.controls.dni.value.length < 8"
                 >
-                  Iniciar grabación
+                  <app-icon name="search" [size]="18" />
+                  Buscar paciente por DNI
                 </button>
-                @if (pacienteExistente()) {
-                  <button
-                    type="button"
-                    class="secundario"
-                    (click)="cambiarPaciente()"
-                    [disabled]="busy()"
-                  >
-                    Elegir otro paciente
-                  </button>
+                @if (msgBusqueda()) {
+                  <span class="msg-busqueda">
+                    <app-icon name="info" [size]="16" /> {{ msgBusqueda() }}
+                  </span>
                 }
               </div>
-            </form>
-          </section>
-        }
-
-        <!-- PASO 2: Grabacion -->
-        @if (step() === 'grabacion') {
-          <section class="card center">
-            <h2>2. Grabación de la consulta</h2>
-            <div class="timer" [class.active]="audio.state() === 'recording'">
-              {{ audio.formattedTime }}
-            </div>
-            <p class="status">
-              @switch (audio.state()) {
-                @case ('recording') { 🔴 Grabando... }
-                @case ('paused') { ⏸️ Pausado }
-                @default { Listo para grabar }
-              }
-            </p>
-            <div class="controls">
-              @if (audio.state() === 'idle') {
-                <button (click)="audio.start()">▶ Iniciar</button>
-              }
-              @if (audio.state() === 'recording') {
-                <button (click)="audio.pause()">⏸ Pausar</button>
-                <button class="stop" (click)="finishRecording()">■ Detener</button>
-              }
-              @if (audio.state() === 'paused') {
-                <button (click)="audio.resume()">▶ Reanudar</button>
-                <button class="stop" (click)="finishRecording()">■ Detener</button>
-              }
-            </div>
-          </section>
-        }
-
-        <!-- PASO 3: Procesando -->
-        @if (step() === 'procesando') {
-          <section class="card center">
-            <h2>Transcribiendo...</h2>
-            <div class="spinner"></div>
-            <p class="status">Whisper esta procesando el audio (esto puede tardar unos segundos)</p>
-          </section>
-        }
-
-        <!-- PASO 4: Resultado -->
-        @if (step() === 'resultado') {
-          <section class="card">
-            <h2>3. Transcripción + entidades detectadas</h2>
-            @if (transcription()) {
-              @if (entities().length > 0) {
-                <div class="legend">
-                  @for (item of legend(); track item.label) {
-                    <span class="chip" [class]="'chip ent-' + item.label.toLowerCase()">
-                      {{ item.name }}: {{ item.count }}
-                    </span>
-                  }
-                </div>
-              }
-              <p class="transcript" [innerHTML]="highlightedHtml()"></p>
-            } @else {
-              <p class="error">No se obtuvo transcripcion.</p>
             }
-            <div class="controls">
+
+            <!-- HU17: consentimiento informado (atestado por el medico) -->
+            <label class="consentimiento">
+              <input type="checkbox" formControlName="consent" />
+              <span>
+                <app-icon name="gavel" [size]="16" />
+                El paciente brindó <strong>consentimiento verbal</strong> para la
+                grabación (el médico da fe de la aceptación del paciente)
+              </span>
+            </label>
+            @if (patientForm.controls.consent.invalid) {
+              <p class="aviso-consent">
+                <app-icon name="warning" [size]="16" />
+                Se requiere consentimiento del paciente para iniciar la captura de audio
+              </p>
+            }
+
+            <div class="acciones-form">
               <button
-                class="primary"
-                (click)="generateHistoria()"
-                [disabled]="!transcription() || generating()"
+                type="submit"
+                [disabled]="
+                  busy() ||
+                  (pacienteExistente()
+                    ? patientForm.controls.consent.invalid
+                    : patientForm.invalid)
+                "
               >
-                🧠 Generar historia clínica
+                <app-icon name="mic" [size]="18" />
+                Iniciar grabación
               </button>
-              <button (click)="reset()">Nueva consulta</button>
-              <button class="stop" (click)="goBack()">Volver al panel</button>
-            </div>
-          </section>
-        }
-
-        <!-- PASO 5: Generando historia (RAG + LLM) -->
-        @if (step() === 'generando') {
-          <section class="card center">
-            <h2>Generando historia clínica...</h2>
-            <div class="spinner"></div>
-            <p class="status">
-              RAG + Qwen2.5 están redactando la historia (puede tardar 1-3 minutos
-              la primera vez)
-            </p>
-          </section>
-        }
-
-        <!-- PASO 6: Historia clinica + FHIR -->
-        @if (step() === 'historia' && historia()) {
-          <section class="card">
-            <h2>4. Historia clínica generada</h2>
-
-            <div class="fhir-chips">
-              @for (item of fhirChips(); track item.type) {
-                <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
+              @if (pacienteExistente()) {
+                <button
+                  type="button"
+                  class="btn-ghost"
+                  (click)="cambiarPaciente()"
+                  [disabled]="busy()"
+                >
+                  <app-icon name="swap_horiz" [size]="18" />
+                  Elegir otro paciente
+                </button>
               }
             </div>
+          </form>
+        </section>
+      }
 
-            <div class="historia">
-              <div class="campo">
-                <span class="etiqueta">Motivo de consulta</span>
-                <p>{{ historia()!.contenido.motivo_consulta }}</p>
-              </div>
-
-              @if (historia()!.contenido.sintomas.length) {
-                <div class="campo">
-                  <span class="etiqueta">Síntomas</span>
-                  <ul>
-                    @for (s of historia()!.contenido.sintomas; track s) {
-                      <li>{{ s }}</li>
-                    }
-                  </ul>
-                </div>
+      <!-- PASO 2: Grabacion -->
+      @if (step() === 'grabacion') {
+        <section class="card center">
+          <h2>
+            <app-icon name="mic" [size]="22" />
+            Grabación de la consulta
+          </h2>
+          <div class="timer" [class.active]="audio.state() === 'recording'">
+            {{ audio.formattedTime }}
+          </div>
+          <p class="status">
+            @switch (audio.state()) {
+              @case ('recording') {
+                <span class="punto-rojo" aria-hidden="true"></span> Grabando...
               }
-
-              @if (historia()!.contenido.antecedentes.length) {
-                <div class="campo">
-                  <span class="etiqueta">Antecedentes</span>
-                  <ul>
-                    @for (a of historia()!.contenido.antecedentes; track a) {
-                      <li>{{ a }}</li>
-                    }
-                  </ul>
-                </div>
+              @case ('paused') {
+                <app-icon name="pause_circle" [size]="18" /> Pausado
               }
-
-              @if (historia()!.contenido.examen_fisico) {
-                <div class="campo">
-                  <span class="etiqueta">Examen físico</span>
-                  <p>{{ historia()!.contenido.examen_fisico }}</p>
-                </div>
+              @default {
+                <app-icon name="fiber_manual_record" [size]="18" /> Listo para grabar
               }
+            }
+          </p>
+          <div class="controls">
+            @if (audio.state() === 'idle') {
+              <button class="btn btn-record" (click)="audio.start()">
+                <app-icon name="play_arrow" [size]="20" [fill]="true" />
+                Iniciar
+              </button>
+            }
+            @if (audio.state() === 'recording') {
+              <button class="btn btn-ghost" (click)="audio.pause()">
+                <app-icon name="pause" [size]="18" />
+                Pausar
+              </button>
+              <button class="btn btn-stop" (click)="finishRecording()">
+                <app-icon name="stop" [size]="18" [fill]="true" />
+                Detener
+              </button>
+            }
+            @if (audio.state() === 'paused') {
+              <button class="btn btn-record" (click)="audio.resume()">
+                <app-icon name="play_arrow" [size]="20" [fill]="true" />
+                Reanudar
+              </button>
+              <button class="btn btn-stop" (click)="finishRecording()">
+                <app-icon name="stop" [size]="18" [fill]="true" />
+                Detener
+              </button>
+            }
+          </div>
+        </section>
+      }
 
-              <div class="campo">
-                <span class="etiqueta">Diagnóstico</span>
-                <p class="dx">{{ historia()!.contenido.diagnostico || '—' }}</p>
+      <!-- PASO 3: Procesando -->
+      @if (step() === 'procesando') {
+        <section class="card center">
+          <h2>
+            <app-icon name="graphic_eq" [size]="22" />
+            Transcribiendo...
+          </h2>
+          <div class="spinner"></div>
+          <p class="status">Whisper está procesando el audio (esto puede tardar unos segundos)</p>
+        </section>
+      }
+
+      <!-- PASO 4: Resultado -->
+      @if (step() === 'resultado') {
+        <section class="card">
+          <h2>
+            <app-icon name="description" [size]="22" />
+            Transcripción + entidades detectadas
+          </h2>
+          @if (transcription()) {
+            @if (entities().length > 0) {
+              <div class="legend">
+                @for (item of legend(); track item.label) {
+                  <span class="chip" [class]="'chip ent-' + item.label.toLowerCase()">
+                    {{ item.name }}: {{ item.count }}
+                  </span>
+                }
               </div>
+            }
+            <p class="transcript" [innerHTML]="highlightedHtml()"></p>
+          } @else {
+            <p class="error">No se obtuvo transcripción.</p>
+          }
+          <div class="controls">
+            <button
+              class="btn btn-ia"
+              (click)="generateHistoria()"
+              [disabled]="!transcription() || generating()"
+            >
+              <app-icon name="neurology" [size]="20" />
+              Generar historia clínica
+            </button>
+            <button class="btn btn-ghost" (click)="reset()">Nueva consulta</button>
+            <button class="btn btn-ghost" (click)="goBack()">Volver al panel</button>
+          </div>
+        </section>
+      }
 
-              <div class="campo">
-                <span class="etiqueta">Tratamiento</span>
-                <p>{{ historia()!.contenido.tratamiento || '—' }}</p>
-              </div>
+      <!-- PASO 5: Generando historia (RAG + LLM) -->
+      @if (step() === 'generando') {
+        <section class="card center">
+          <h2>
+            <app-icon name="neurology" [size]="22" />
+            Generando historia clínica...
+          </h2>
+          <div class="spinner"></div>
+          <p class="status">
+            RAG + Qwen2.5 están redactando la historia (puede tardar 1-3 minutos
+            la primera vez)
+          </p>
+        </section>
+      }
 
-              <div class="campo">
-                <span class="etiqueta">Seguimiento</span>
-                <p>{{ historia()!.contenido.seguimiento || '—' }}</p>
-              </div>
+      <!-- PASO 6: Historia clinica + FHIR -->
+      @if (step() === 'historia' && historia()) {
+        <section class="card">
+          <h2>
+            <app-icon name="clinical_notes" [size]="22" />
+            Historia clínica generada
+          </h2>
 
-              @if (historia()!.contenido.alergias.length) {
-                <div class="campo alergias">
-                  <span class="etiqueta">⚠ Alergias</span>
-                  <p>{{ historia()!.contenido.alergias.join(', ') }}</p>
-                </div>
-              }
+          <div class="fhir-chips">
+            @for (item of fhirChips(); track item.type) {
+              <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
+            }
+          </div>
+
+          <div class="historia">
+            <div class="campo">
+              <span class="etiqueta">Motivo de consulta</span>
+              <p>{{ historia()!.contenido.motivo_consulta }}</p>
             </div>
 
-            @if (historia()!.rag_context.length) {
-              <details class="rag">
-                <summary>Fuentes RAG utilizadas ({{ historia()!.rag_context.length }})</summary>
+            @if (historia()!.contenido.sintomas.length) {
+              <div class="campo">
+                <span class="etiqueta">Síntomas</span>
                 <ul>
-                  @for (f of historia()!.rag_context; track f.id) {
-                    <li>[{{ f.type }}] {{ f.title }} — relevancia {{ f.score }}</li>
+                  @for (s of historia()!.contenido.sintomas; track s) {
+                    <li>{{ s }}</li>
                   }
                 </ul>
-              </details>
+              </div>
             }
 
-            <div class="controls">
-              <button (click)="step.set('resultado')">Ver transcripción</button>
-              <button (click)="reset()">Nueva consulta</button>
-              <button class="stop" (click)="goBack()">Volver al panel</button>
-            </div>
-          </section>
-        }
+            @if (historia()!.contenido.antecedentes.length) {
+              <div class="campo">
+                <span class="etiqueta">Antecedentes</span>
+                <ul>
+                  @for (a of historia()!.contenido.antecedentes; track a) {
+                    <li>{{ a }}</li>
+                  }
+                </ul>
+              </div>
+            }
 
-        @if (error()) {
-          <p class="error">{{ error() }}</p>
-        }
-      </main>
+            @if (historia()!.contenido.examen_fisico) {
+              <div class="campo">
+                <span class="etiqueta">Examen físico</span>
+                <p>{{ historia()!.contenido.examen_fisico }}</p>
+              </div>
+            }
+
+            <div class="campo">
+              <span class="etiqueta">Diagnóstico</span>
+              <p class="dx">{{ historia()!.contenido.diagnostico || '—' }}</p>
+            </div>
+
+            <div class="campo">
+              <span class="etiqueta">Tratamiento</span>
+              <p>{{ historia()!.contenido.tratamiento || '—' }}</p>
+            </div>
+
+            <div class="campo">
+              <span class="etiqueta">Seguimiento</span>
+              <p>{{ historia()!.contenido.seguimiento || '—' }}</p>
+            </div>
+
+            @if (historia()!.contenido.alergias.length) {
+              <div class="campo alergias">
+                <span class="etiqueta etiqueta-alerta">
+                  <app-icon name="warning" [size]="14" [fill]="true" />
+                  Alergias
+                </span>
+                <p>{{ historia()!.contenido.alergias.join(', ') }}</p>
+              </div>
+            }
+          </div>
+
+          @if (historia()!.rag_context.length) {
+            <details class="rag">
+              <summary>Fuentes RAG utilizadas ({{ historia()!.rag_context.length }})</summary>
+              <ul>
+                @for (f of historia()!.rag_context; track f.id) {
+                  <li>[{{ f.type }}] {{ f.title }} — relevancia {{ f.score }}</li>
+                }
+              </ul>
+            </details>
+          }
+
+          <div class="controls">
+            <button class="btn btn-ghost" (click)="step.set('resultado')">
+              <app-icon name="record_voice_over" [size]="18" />
+              Ver transcripción
+            </button>
+            <button class="btn btn-ghost" (click)="reset()">Nueva consulta</button>
+            <button class="btn" (click)="goBack()">Volver al panel</button>
+          </div>
+        </section>
+      }
+
+      @if (error()) {
+        <p class="error alert-error">
+          <app-icon name="error" [size]="16" /> {{ error() }}
+        </p>
+      }
     </div>
   `,
   styles: [
     `
       .page {
-        font-family: system-ui, sans-serif;
-        min-height: 100vh;
-        background: #f4f6fb;
-      }
-      header {
+        max-width: 820px;
         display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1rem 2rem;
-        background: #1a5fb4;
-        color: #fff;
+        flex-direction: column;
+        gap: var(--sp-4);
       }
-      h1 {
+
+      /* ── Asistente de pasos ─────────────────────────────── */
+      .pasos {
+        display: flex;
+        list-style: none;
         margin: 0;
-        font-size: 1.2rem;
+        padding: 0;
+        gap: var(--sp-2);
+        overflow-x: auto;
       }
-      .back {
-        padding: 0.4rem 0.9rem;
-        border: 0;
-        border-radius: 6px;
-        background: #fff;
-        color: #1a5fb4;
-        cursor: pointer;
+      .pasos li {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        padding: 0.45rem 0.85rem;
+        border-radius: var(--r-pill);
+        background: var(--surface);
+        border: 1px solid var(--line);
+        color: var(--ink-500);
+        font-size: var(--fs-sm);
+        font-weight: 600;
+        white-space: nowrap;
+        transition: all 0.2s var(--ease);
       }
-      main {
-        max-width: 720px;
-        margin: 2rem auto;
-        padding: 0 1rem;
+      .pasos li.activo {
+        background: var(--primary-700);
+        border-color: var(--primary-700);
+        color: #fff;
+        box-shadow: var(--shadow-2);
       }
-      .card {
-        background: #fff;
-        border-radius: 12px;
-        padding: 1.5rem 2rem;
-        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+      .pasos li.hecho {
+        background: var(--accent-100);
+        border-color: transparent;
+        color: var(--accent-600);
+      }
+      .paso-marca {
+        display: grid;
+        place-items: center;
+        min-width: 22px;
+        height: 22px;
+        border-radius: 50%;
+        background: var(--line-soft);
+        font-size: var(--fs-xs);
+        font-weight: 700;
+      }
+      .pasos li.activo .paso-marca {
+        background: rgba(255, 255, 255, 0.22);
+      }
+      .pasos li.hecho .paso-marca {
+        background: transparent;
+        color: var(--accent-600);
+      }
+
+      /* ── Encabezados de seccion ─────────────────────────── */
+      h2 {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        margin: 0 0 var(--sp-4);
+        font-size: var(--fs-lg);
+        color: var(--ink-900);
+      }
+      h2 .material-symbols-outlined {
+        color: var(--primary-600);
       }
       .center {
         text-align: center;
       }
-      h2 {
-        margin-top: 0;
-        color: #1a5fb4;
+      .center h2 {
+        justify-content: center;
       }
+
+      /* ── Formulario ─────────────────────────────────────── */
       .grid {
         display: grid;
-        grid-template-columns: 1fr 1fr;
-        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+        gap: var(--sp-4);
       }
       .consentimiento {
         grid-column: 1 / -1;
         flex-direction: row;
         align-items: flex-start;
-        gap: 0.6rem;
-        font-size: 0.9rem;
+        gap: var(--sp-3);
+        font-size: var(--fs-sm);
+        font-weight: 400;
         cursor: pointer;
-        background: #f8f9fc;
-        border: 1px solid #dde;
-        border-radius: 8px;
-        padding: 0.7rem 0.9rem;
+        background: var(--surface-alt);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: var(--sp-3) var(--sp-4);
+        color: var(--ink-700);
+      }
+      .consentimiento > span {
+        display: block;
+        line-height: 1.6;
+      }
+      .consentimiento app-icon {
+        vertical-align: -3px;
+        margin-right: var(--sp-1);
+        color: var(--primary-600);
       }
       .consentimiento input {
-        width: 1.1rem;
-        height: 1.1rem;
-        margin-top: 0.15rem;
-        accent-color: #1a5fb4;
+        margin-top: 0.2rem;
         flex-shrink: 0;
       }
       .aviso-consent {
         grid-column: 1 / -1;
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
         margin: 0;
-        font-size: 0.85rem;
-        color: #e65100;
-        background: #fff3e0;
-        border: 1px solid #ffcc80;
-        border-radius: 8px;
+        font-size: var(--fs-sm);
+        color: var(--warning-700);
+        background: var(--warning-100);
+        border: 1px solid #fde68a;
+        border-radius: var(--r-sm);
         padding: 0.6rem 0.9rem;
       }
       .paciente-ok {
         grid-column: 1 / -1;
-        font-size: 0.95rem;
+        display: grid;
+        grid-template-columns: auto 1fr;
+        gap: var(--sp-1) var(--sp-3);
+        align-items: center;
+        font-size: var(--fs-sm);
         line-height: 1.6;
-        color: #1b5e20;
-        background: #e8f5e9;
-        border: 1px solid #a5d6a7;
-        border-left: 4px solid #2e7d32;
-        border-radius: 8px;
+        color: var(--success-700);
+        background: var(--success-100);
+        border: 1px solid #bbf7d0;
+        border-left: 4px solid var(--success-700);
+        border-radius: var(--r-sm);
         padding: 0.75rem 0.9rem;
+      }
+      .paciente-ok app-icon {
+        grid-row: span 2;
+        align-self: center;
+      }
+      .paciente-ok .material-symbols-outlined {
+        font-size: 22px;
+      }
+      .paciente-ok-nota {
+        grid-column: 2;
+        color: var(--ink-700);
+        font-size: var(--fs-xs);
       }
       .buscar-fila {
         grid-column: 1 / -1;
         display: flex;
         align-items: center;
-        gap: 0.8rem;
+        gap: var(--sp-3);
         flex-wrap: wrap;
       }
       .msg-busqueda {
-        font-size: 0.85rem;
-        color: #e65100;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-1);
+        font-size: var(--fs-sm);
+        color: var(--warning-700);
       }
       .acciones-form {
         grid-column: 1 / -1;
         display: flex;
-        gap: 0.8rem;
+        gap: var(--sp-3);
+        flex-wrap: wrap;
       }
-      button.secundario {
-        background: #fff;
-        color: #1a5fb4;
-        border: 1px solid #1a5fb4;
-      }
-      label {
-        display: flex;
-        flex-direction: column;
-        gap: 0.3rem;
-        font-size: 0.85rem;
-        color: #334;
-      }
-      input,
-      select {
-        padding: 0.6rem;
-        border: 1px solid #ccd;
-        border-radius: 8px;
-        font-size: 0.95rem;
-      }
-      button {
-        padding: 0.7rem 1.2rem;
-        background: #1a5fb4;
-        color: #fff;
-        border: 0;
-        border-radius: 8px;
-        font-size: 1rem;
-        cursor: pointer;
-      }
-      button:disabled {
-        opacity: 0.6;
-      }
-      .stop {
-        background: #c0392b;
-      }
+
+      /* ── Grabacion ──────────────────────────────────────── */
       .timer {
-        font-size: 3.5rem;
+        font-size: clamp(2.5rem, 8vw, 3.5rem);
         font-variant-numeric: tabular-nums;
-        color: #667;
-        margin: 1rem 0;
+        font-weight: 700;
+        color: var(--ink-400);
+        margin: var(--sp-4) 0 var(--sp-2);
+        letter-spacing: 0.02em;
       }
       .timer.active {
-        color: #c0392b;
+        color: var(--danger-700);
       }
       .status {
-        color: #334;
-        min-height: 1.4rem;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--sp-2);
+        color: var(--ink-700);
+        min-height: 1.5rem;
+        margin: 0 0 var(--sp-4);
+        font-weight: 500;
       }
+      .punto-rojo {
+        width: 12px;
+        height: 12px;
+        border-radius: 50%;
+        background: var(--danger-700);
+        animation: pulso 1s ease-in-out infinite;
+      }
+      @keyframes pulso {
+        50% {
+          opacity: 0.35;
+        }
+      }
+      .btn-record {
+        background: var(--danger-700);
+        padding: 0.75rem 1.6rem;
+        font-size: var(--fs-lg);
+      }
+      .btn-record:hover {
+        background: #991b1b;
+      }
+      .btn-stop {
+        background: var(--ink-900);
+      }
+      .btn-stop:hover {
+        background: var(--ink-700);
+      }
+      .btn-ia {
+        background: var(--accent-600);
+      }
+      .btn-ia:hover {
+        background: #095f57;
+      }
+
+      /* ── Controles generales ────────────────────────────── */
       .controls {
         display: flex;
-        gap: 1rem;
+        gap: var(--sp-3);
         justify-content: center;
-        margin-top: 1rem;
+        flex-wrap: wrap;
+        margin-top: var(--sp-5);
       }
+
+      /* ── Transcripcion ──────────────────────────────────── */
       .transcript {
-        background: #f8f9fc;
-        border: 1px solid #dde;
-        border-radius: 8px;
-        padding: 1rem;
-        line-height: 1.8;
+        background: var(--surface-alt);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: var(--sp-4);
+        line-height: 1.9;
         white-space: pre-wrap;
         text-align: left;
+        margin: 0 0 var(--sp-4);
+        font-size: var(--fs-md);
       }
       .legend {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.5rem;
-        margin-bottom: 0.8rem;
+        gap: var(--sp-2);
+        margin-bottom: var(--sp-3);
         justify-content: center;
       }
-      .chip {
-        font-size: 0.75rem;
-        padding: 0.2rem 0.6rem;
-        border-radius: 999px;
-        background: #eee;
-        color: #333;
-      }
       .ent {
-        padding: 0.1rem 0.3rem;
+        padding: 0.1rem 0.35rem;
         border-radius: 4px;
         font-weight: 600;
       }
       .ent-symptom {
-        background: #ffe0b2;
-        color: #e65100;
+        background: #ffedd5;
+        color: #c2410c;
       }
       .ent-condition {
-        background: #ffcdd2;
-        color: #b71c1c;
+        background: #fee2e2;
+        color: #b91c1c;
       }
       .ent-medication {
-        background: #e1bee7;
-        color: #6a1b9a;
+        background: #f3e8ff;
+        color: #7e22ce;
       }
       .ent-allergy {
-        background: #ff8a80;
-        color: #7f0000;
+        background: #ffe4e6;
+        color: #be123c;
       }
       .ent-section {
-        background: #bbdefb;
-        color: #0d47a1;
+        background: #dbeafe;
+        color: #1d4ed8;
       }
       .ent-per,
       .ent-misc,
       .ent-loc {
-        background: #c8e6c9;
-        color: #1b5e20;
+        background: #dcfce7;
+        color: #15803d;
       }
-      button.primary {
-        background: #2e7d32;
-      }
+
+      /* ── Historia ───────────────────────────────────────── */
       .fhir-chips {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.5rem;
+        gap: var(--sp-2);
         justify-content: center;
-        margin-bottom: 1rem;
+        margin-bottom: var(--sp-4);
       }
       .chip.fhir {
-        background: #e3f2fd;
-        color: #0d47a1;
-        font-size: 0.8rem;
+        background: var(--primary-100);
+        color: var(--primary-800);
+        font-size: var(--fs-sm);
       }
       .historia {
         display: flex;
         flex-direction: column;
-        gap: 0.9rem;
+        gap: var(--sp-3);
         text-align: left;
       }
       .campo {
-        background: #f8f9fc;
-        border: 1px solid #dde;
-        border-radius: 8px;
-        padding: 0.7rem 0.9rem;
+        background: var(--surface-alt);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: var(--sp-3) var(--sp-4);
       }
       .campo p {
-        margin: 0.3rem 0 0;
-        line-height: 1.5;
+        margin: var(--sp-1) 0 0;
+        line-height: 1.6;
       }
       .campo ul {
-        margin: 0.3rem 0 0;
+        margin: var(--sp-1) 0 0;
         padding-left: 1.2rem;
       }
       .etiqueta {
-        font-size: 0.72rem;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-1);
+        font-size: var(--fs-xs);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: #1a5fb4;
+        color: var(--primary-700);
+      }
+      .etiqueta-alerta {
+        color: var(--warning-700);
       }
       .campo p.dx {
         font-weight: 700;
-        color: #b71c1c;
+        color: var(--danger-700);
         font-size: 1.05rem;
       }
       .campo.alergias {
-        background: #fff3e0;
-        border-color: #ffcc80;
-      }
-      .campo.alergias .etiqueta {
-        color: #e65100;
+        background: var(--warning-100);
+        border-color: #fde68a;
       }
       .rag {
-        margin-top: 1rem;
-        font-size: 0.85rem;
-        color: #556;
+        margin-top: var(--sp-4);
+        font-size: var(--fs-sm);
+        color: var(--ink-500);
         text-align: left;
       }
       .rag summary {
         cursor: pointer;
+        font-weight: 600;
       }
       .rag ul {
         padding-left: 1.2rem;
       }
-      .error {
-        color: #c0392b;
-        text-align: center;
+
+      .alert-error {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: var(--sp-2);
+        background: var(--danger-100);
+        border: 1px solid #fecaca;
+        border-radius: var(--r-sm);
+        padding: 0.6rem 0.9rem;
+        margin: 0;
       }
-      .spinner {
-        width: 48px;
-        height: 48px;
-        margin: 1rem auto;
-        border: 5px solid #dde;
-        border-top-color: #1a5fb4;
-        border-radius: 50%;
-        animation: spin 0.9s linear infinite;
-      }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
+
+      /* ── Movil ──────────────────────────────────────────── */
+      @media (max-width: 640px) {
+        .acciones-form .btn,
+        .controls .btn {
+          width: 100%;
+        }
+        .pasos li {
+          padding: 0.4rem 0.6rem;
+        }
+        .paso-label {
+          display: none;
+        }
+        .pasos li.activo .paso-label {
+          display: inline;
         }
       }
     `,
   ],
 })
 export class GrabacionComponent {
+  readonly PASOS = PASOS;
+
   private readonly fb = inject(FormBuilder);
   private readonly consultas = inject(ConsultaService);
   private readonly pacientes = inject(PacienteService);
@@ -615,6 +785,15 @@ export class GrabacionComponent {
   /** HU: paciente existente reutilizado (2a cita) o llegado por ?patient_id=. */
   readonly pacienteExistente = signal<Patient | null>(null);
   readonly msgBusqueda = signal<string | null>(null);
+
+  /** Indice del paso activo en el asistente visual. */
+  readonly faseIndex = computed(() => {
+    const s = this.step();
+    if (s === 'paciente') return 0;
+    if (s === 'grabacion' || s === 'procesando') return 1;
+    if (s === 'resultado') return 2;
+    return 3; // generando | historia
+  });
 
   constructor() {
     // Enlace "Nueva consulta" desde la ficha del paciente (?patient_id=X)

@@ -1,1 +1,535 @@
-/* You can add global styles to this file, and also import other style files */
+/* ============================================================
+   ScribeMed — Design System global
+   Tokens + base + componentes compartidos (botones, cards,
+   tablas, badges, formularios). Las páginas usan estas clases
+   y solo estilizan su layout específico.
+   ============================================================ */
+
+:root {
+  /* ── Paleta: azul médico profundo + acento teal ───────────── */
+  --primary-900: #062647;
+  --primary-800: #093a67;
+  --primary-700: #0d4f8c;
+  --primary-600: #1163ad;
+  --primary-500: #1a72c4;
+  --primary-200: #a9cbe9;
+  --primary-100: #dceaf8;
+  --primary-50: #eef5fc;
+
+  --accent-600: #0b7a6f;
+  --accent-500: #0e8f82;
+  --accent-100: #d7f3ef;
+
+  --success-700: #15803d;
+  --success-100: #dcfce7;
+  --warning-700: #b45309;
+  --warning-100: #fef3c7;
+  --danger-700: #b91c1c;
+  --danger-100: #fee2e2;
+
+  /* ── Neutros ──────────────────────────────────────────────── */
+  --ink-900: #0f172a;
+  --ink-700: #334155;
+  --ink-500: #64748b;
+  --ink-400: #94a3b8;
+  --line: #e2e8f0;
+  --line-soft: #eef2f7;
+  --surface: #ffffff;
+  --surface-alt: #f8fafc;
+  --bg: #f1f5f9;
+
+  /* ── Espaciado (escala 4) ─────────────────────────────────── */
+  --sp-1: 4px;
+  --sp-2: 8px;
+  --sp-3: 12px;
+  --sp-4: 16px;
+  --sp-5: 24px;
+  --sp-6: 32px;
+  --sp-7: 48px;
+
+  /* ── Radios ───────────────────────────────────────────────── */
+  --r-sm: 8px;
+  --r-md: 12px;
+  --r-lg: 16px;
+  --r-pill: 999px;
+
+  /* ── Sombras ──────────────────────────────────────────────── */
+  --shadow-1: 0 1px 2px rgba(15, 23, 42, 0.06), 0 1px 3px rgba(15, 23, 42, 0.04);
+  --shadow-2: 0 4px 14px rgba(15, 23, 42, 0.08);
+  --shadow-3: 0 14px 36px rgba(15, 23, 42, 0.12);
+
+  /* ── Tipografía ───────────────────────────────────────────── */
+  --font: 'Inter', system-ui, -apple-system, 'Segoe UI', Roboto, sans-serif;
+  --font-mono: ui-monospace, 'Cascadia Code', Menlo, Consolas, monospace;
+  --fs-xs: 0.75rem;
+  --fs-sm: 0.8125rem;
+  --fs-md: 0.9375rem;
+  --fs-lg: 1.0625rem;
+  --fs-xl: 1.375rem;
+  --fs-2xl: 1.75rem;
+
+  /* ── Layout ───────────────────────────────────────────────── */
+  --sidebar-w: 244px;
+  --topbar-h: 60px;
+
+  /* ── Transiciones ─────────────────────────────────────────── */
+  --ease: cubic-bezier(0.2, 0, 0, 1);
+}
+
+/* ── Reset ──────────────────────────────────────────────────── */
+*,
+*::before,
+*::after {
+  box-sizing: border-box;
+}
+
+html {
+  -webkit-text-size-adjust: 100%;
+}
+
+body {
+  margin: 0;
+  font-family: var(--font);
+  font-size: var(--fs-md);
+  line-height: 1.55;
+  color: var(--ink-900);
+  background: var(--bg);
+  -webkit-font-smoothing: antialiased;
+  text-rendering: optimizeLegibility;
+}
+
+h1,
+h2,
+h3,
+h4 {
+  line-height: 1.25;
+  font-weight: 700;
+  letter-spacing: -0.01em;
+  color: var(--ink-900);
+}
+
+h1 {
+  font-size: var(--fs-2xl);
+  margin: 0 0 var(--sp-3);
+}
+h2 {
+  font-size: var(--fs-xl);
+  margin: 0 0 var(--sp-3);
+}
+h3 {
+  font-size: var(--fs-lg);
+  margin: 0 0 var(--sp-2);
+}
+
+p {
+  margin: 0 0 var(--sp-3);
+}
+
+a {
+  color: var(--primary-600);
+}
+
+img,
+svg {
+  max-width: 100%;
+}
+
+/* ── Focus accesible ────────────────────────────────────────── */
+:focus-visible {
+  outline: 3px solid var(--primary-500);
+  outline-offset: 2px;
+  border-radius: 4px;
+}
+
+/* ── Iconos Material Symbols ────────────────────────────────── */
+.material-symbols-outlined {
+  font-family: 'Material Symbols Outlined';
+  font-weight: normal;
+  font-style: normal;
+  line-height: 1;
+  letter-spacing: normal;
+  text-transform: none;
+  display: inline-block;
+  white-space: nowrap;
+  word-wrap: normal;
+  direction: ltr;
+  font-variation-settings: 'FILL' 0, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+  -webkit-font-feature-settings: 'liga';
+  user-select: none;
+  flex-shrink: 0;
+}
+.material-symbols-outlined.fill {
+  font-variation-settings: 'FILL' 1, 'wght' 400, 'GRAD' 0, 'opsz' 24;
+}
+
+/* ── Botones ────────────────────────────────────────────────── */
+button,
+input,
+select,
+textarea {
+  font-family: inherit;
+  font-size: inherit;
+}
+
+button,
+.btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--sp-2);
+  padding: 0.6rem 1.15rem;
+  border: 1px solid transparent;
+  border-radius: var(--r-sm);
+  background: var(--primary-700);
+  color: #fff;
+  font-size: var(--fs-md);
+  font-weight: 600;
+  cursor: pointer;
+  text-decoration: none;
+  transition:
+    background 0.15s var(--ease),
+    border-color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease),
+    transform 0.1s var(--ease);
+}
+button:hover,
+.btn:hover {
+  background: var(--primary-800);
+}
+button:active,
+.btn:active {
+  transform: translateY(1px);
+}
+.btn:disabled,
+button:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+  transform: none;
+}
+button .material-symbols-outlined,
+.btn .material-symbols-outlined {
+  font-size: 18px;
+}
+
+.btn-ghost,
+button.secundario,
+button.ghost {
+  background: var(--surface);
+  color: var(--primary-700);
+  border-color: var(--primary-200);
+}
+.btn-ghost:hover,
+button.secundario:hover,
+button.ghost:hover {
+  background: var(--primary-50);
+  border-color: var(--primary-500);
+}
+
+.btn-danger {
+  background: var(--danger-700);
+}
+.btn-danger:hover {
+  background: #991b1b;
+}
+
+.btn-sm {
+  padding: 0.35rem 0.75rem;
+  font-size: var(--fs-sm);
+}
+
+.icon-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  padding: 0;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-700);
+  cursor: pointer;
+  transition: background 0.15s var(--ease);
+}
+.icon-btn:hover {
+  background: var(--surface-alt);
+}
+
+/* ── Formularios ────────────────────────────────────────────── */
+label,
+.field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--sp-1);
+  font-size: var(--fs-sm);
+  font-weight: 600;
+  color: var(--ink-700);
+}
+
+input,
+select,
+textarea {
+  padding: 0.6rem 0.75rem;
+  border: 1px solid var(--line);
+  border-radius: var(--r-sm);
+  background: var(--surface);
+  color: var(--ink-900);
+  font-size: var(--fs-md);
+  font-weight: 400;
+  transition:
+    border-color 0.15s var(--ease),
+    box-shadow 0.15s var(--ease);
+}
+input::placeholder,
+textarea::placeholder {
+  color: var(--ink-400);
+}
+input:hover,
+select:hover,
+textarea:hover {
+  border-color: var(--ink-400);
+}
+input:focus,
+select:focus,
+textarea:focus {
+  outline: none;
+  border-color: var(--primary-500);
+  box-shadow: 0 0 0 3px var(--primary-100);
+}
+input:disabled,
+select:disabled,
+textarea:disabled {
+  background: var(--surface-alt);
+  color: var(--ink-400);
+  cursor: not-allowed;
+}
+textarea {
+  resize: vertical;
+  min-height: 90px;
+}
+
+input[type='checkbox'] {
+  width: 18px;
+  height: 18px;
+  accent-color: var(--primary-700);
+  cursor: pointer;
+}
+
+/* ── Cards ──────────────────────────────────────────────────── */
+.card {
+  background: var(--surface);
+  border: 1px solid var(--line-soft);
+  border-radius: var(--r-md);
+  padding: var(--sp-5);
+  box-shadow: var(--shadow-1);
+}
+
+/* ── Badges / chips ─────────────────────────────────────────── */
+.badge {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 0.2rem 0.6rem;
+  border-radius: var(--r-pill);
+  background: var(--line-soft);
+  color: var(--ink-700);
+  white-space: nowrap;
+}
+.badge .material-symbols-outlined {
+  font-size: 14px;
+}
+.badge.login,
+.badge.exito,
+.badge.confirmada {
+  background: var(--success-100);
+  color: var(--success-700);
+}
+.badge.login_fallido,
+.badge.error,
+.badge.rechazada {
+  background: var(--danger-100);
+  color: var(--danger-700);
+}
+.badge.registro,
+.badge.info {
+  background: var(--primary-100);
+  color: var(--primary-800);
+}
+.badge.advertencia,
+.badge.pendiente {
+  background: var(--warning-100);
+  color: var(--warning-700);
+}
+
+.chip {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--sp-1);
+  font-size: var(--fs-xs);
+  font-weight: 600;
+  padding: 0.25rem 0.65rem;
+  border-radius: var(--r-pill);
+  background: var(--primary-50);
+  color: var(--primary-800);
+  border: 1px solid var(--primary-100);
+}
+.chip .material-symbols-outlined {
+  font-size: 15px;
+}
+
+/* ── Tablas ─────────────────────────────────────────────────── */
+.table-wrap {
+  width: 100%;
+  overflow-x: auto;
+  -webkit-overflow-scrolling: touch;
+}
+
+table {
+  width: 100%;
+  border-collapse: collapse;
+  font-size: var(--fs-md);
+}
+th,
+td {
+  text-align: left;
+  padding: 0.7rem 0.6rem;
+  border-bottom: 1px solid var(--line-soft);
+  vertical-align: middle;
+}
+th {
+  font-size: var(--fs-xs);
+  font-weight: 700;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: var(--ink-500);
+  background: var(--surface-alt);
+  border-bottom: 1px solid var(--line);
+}
+tbody tr {
+  transition: background 0.12s var(--ease);
+}
+tbody tr:hover {
+  background: var(--primary-50);
+}
+tbody tr:last-child td {
+  border-bottom: 0;
+}
+
+/* ── Utilidades ─────────────────────────────────────────────── */
+.page {
+  min-height: 100%;
+  padding: var(--sp-5) var(--sp-5) var(--sp-7);
+  max-width: 1160px;
+  margin: 0 auto;
+  width: 100%;
+}
+.page-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--sp-4);
+  flex-wrap: wrap;
+  margin-bottom: var(--sp-5);
+}
+.page-head h1 {
+  margin: 0;
+  display: flex;
+  align-items: center;
+  gap: var(--sp-3);
+}
+.page-head .material-symbols-outlined {
+  font-size: 30px;
+  color: var(--primary-600);
+}
+
+.muted {
+  color: var(--ink-500);
+  font-size: var(--fs-sm);
+}
+.error {
+  color: var(--danger-700);
+  font-size: var(--fs-sm);
+}
+.center {
+  text-align: center;
+}
+.mono {
+  font-family: var(--font-mono);
+  font-size: var(--fs-sm);
+}
+.link {
+  color: var(--primary-600);
+  text-decoration: none;
+  font-weight: 500;
+}
+.link:hover {
+  text-decoration: underline;
+}
+.empty {
+  color: var(--ink-500);
+  text-align: center;
+  padding: var(--sp-6) 0;
+}
+
+.grid-auto {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
+  gap: var(--sp-4);
+}
+
+/* ── Spinner ────────────────────────────────────────────────── */
+.spinner {
+  width: 40px;
+  height: 40px;
+  margin: var(--sp-4) auto;
+  border: 4px solid var(--primary-100);
+  border-top-color: var(--primary-700);
+  border-radius: 50%;
+  animation: spin 0.8s linear infinite;
+}
+@keyframes spin {
+  to {
+    transform: rotate(360deg);
+  }
+}
+
+/* ── Scrollbar sobria ───────────────────────────────────────── */
+::-webkit-scrollbar {
+  width: 10px;
+  height: 10px;
+}
+::-webkit-scrollbar-thumb {
+  background: var(--ink-400);
+  border-radius: var(--r-pill);
+  border: 2px solid var(--bg);
+}
+::-webkit-scrollbar-track {
+  background: transparent;
+}
+
+/* ── Animación de entrada sutil ─────────────────────────────── */
+@keyframes fade-up {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
+  to {
+    opacity: 1;
+    transform: none;
+  }
+}
+.fade-up {
+  animation: fade-up 0.25s var(--ease) both;
+}
+
+/* ── Preferencia de movimiento reducido ─────────────────────── */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
+}

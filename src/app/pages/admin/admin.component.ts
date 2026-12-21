@@ -7,73 +7,82 @@ import {
   Metricas,
 } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
+import { IconComponent } from '../../shared/icon.component';
 
 @Component({
   selector: 'app-admin',
   standalone: true,
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, IconComponent],
   template: `
-    <div class="admin">
-      <header>
-        <h1>⚙️ Administración</h1>
-        <div class="user">
-          <a class="link" routerLink="/dashboard">← Volver</a>
-          <span>{{ auth.user()?.username }}</span>
-          <button (click)="auth.logout()">Salir</button>
-        </div>
-      </header>
+    <div class="page fade-up">
+      <div class="page-head">
+        <p class="muted">
+          Métricas del asistente de IA y registro de accesos al sistema
+        </p>
+        <a class="btn btn-ghost" routerLink="/dashboard">
+          <app-icon name="arrow_back" [size]="18" /> Volver al panel
+        </a>
+      </div>
 
-      <main>
-        @if (loading()) {
-          <p class="muted">Cargando métricas...</p>
-        } @else if (error()) {
-          <p class="error">{{ error() }}</p>
-        } @else if (m()) {
-          <!-- HU29: panel de métricas de IA -->
-          <section class="grid">
-            <div class="card">
-              <h2>🤖 Entidades IA</h2>
-              <p class="big">{{ m()!.entidades.total }}</p>
-              <p class="muted">detectadas en {{ m()!.entidades.textos_analizados }} transcripciones</p>
-              <ul class="etiquetas">
-                @for (e of etiquetas(); track e[0]) {
-                  <li><span class="tag">{{ e[0] }}</span> {{ e[1] }}</li>
-                }
-              </ul>
-            </div>
+      @if (loading()) {
+        <div class="card center"><div class="spinner"></div><p class="muted">Cargando métricas...</p></div>
+      } @else if (error()) {
+        <div class="card"><p class="error">{{ error() }}</p></div>
+      } @else if (m()) {
+        <!-- HU29: panel de métricas de IA -->
+        <section class="grid">
+          <div class="card metrica">
+            <span class="metrica-icono"><app-icon name="psychology" [size]="24" /></span>
+            <h2>Entidades IA</h2>
+            <p class="big">{{ m()!.entidades.total }}</p>
+            <p class="muted">detectadas en {{ m()!.entidades.textos_analizados }} transcripciones</p>
+            <ul class="etiquetas">
+              @for (e of etiquetas(); track e[0]) {
+                <li><span class="tag">{{ e[0] }}</span> {{ e[1] }}</li>
+              }
+            </ul>
+          </div>
 
-            <div class="card">
-              <h2>✏️ Ediciones del médico</h2>
-              <p class="big">{{ m()!.ediciones.campos_editados }}</p>
-              <p class="muted">campos modificados en {{ m()!.ediciones.auditorias }} auditorías (HU13)</p>
-              <p class="muted">{{ m()!.ediciones.historias_confirmadas }} historias confirmadas (HU20/21)</p>
-            </div>
+          <div class="card metrica">
+            <span class="metrica-icono"><app-icon name="edit_note" [size]="24" /></span>
+            <h2>Ediciones del médico</h2>
+            <p class="big">{{ m()!.ediciones.campos_editados }}</p>
+            <p class="muted">campos modificados en {{ m()!.ediciones.auditorias }} auditorías (HU13)</p>
+            <p class="muted">{{ m()!.ediciones.historias_confirmadas }} historias confirmadas (HU20/21)</p>
+          </div>
 
-            <div class="card">
-              <h2>⏱️ Tiempos de procesamiento</h2>
-              <p class="big">{{ m()!.tiempos.transcripcion_promedio_s ?? '—' }}s</p>
-              <p class="muted">transcripción promedio ({{ m()!.tiempos.transcripcion_muestras }} muestras)</p>
-              <p class="big">{{ m()!.tiempos.generacion_promedio_s ?? '—' }}s</p>
-              <p class="muted">generación de historia promedio ({{ m()!.tiempos.generacion_muestras }} muestras)</p>
-            </div>
+          <div class="card metrica">
+            <span class="metrica-icono"><app-icon name="timer" [size]="24" /></span>
+            <h2>Tiempos de procesamiento</h2>
+            <p class="big">{{ m()!.tiempos.transcripcion_promedio_s ?? '—' }}s</p>
+            <p class="muted">transcripción promedio ({{ m()!.tiempos.transcripcion_muestras }} muestras)</p>
+            <p class="big">{{ m()!.tiempos.generacion_promedio_s ?? '—' }}s</p>
+            <p class="muted">generación de historia promedio ({{ m()!.tiempos.generacion_muestras }} muestras)</p>
+          </div>
 
-            <div class="card">
-              <h2>📊 Volumen</h2>
-              <ul class="volumen">
-                <li><strong>{{ m()!.volumen.consultas }}</strong> consultas</li>
-                <li><strong>{{ m()!.volumen.historias }}</strong> historias</li>
-                <li><strong>{{ m()!.volumen.pacientes }}</strong> pacientes</li>
-                <li><strong>{{ m()!.volumen.usuarios }}</strong> usuarios</li>
-              </ul>
-            </div>
-          </section>
+          <div class="card metrica">
+            <span class="metrica-icono"><app-icon name="bar_chart" [size]="24" /></span>
+            <h2>Volumen</h2>
+            <ul class="volumen">
+              <li><strong>{{ m()!.volumen.consultas }}</strong> consultas</li>
+              <li><strong>{{ m()!.volumen.historias }}</strong> historias</li>
+              <li><strong>{{ m()!.volumen.pacientes }}</strong> pacientes</li>
+              <li><strong>{{ m()!.volumen.usuarios }}</strong> usuarios</li>
+            </ul>
+          </div>
+        </section>
 
-          <!-- HU24: auditoria de accesos -->
-          <section class="card lista">
-            <h2>🔐 Auditoría de accesos <span class="muted">(usuario / fecha / acción)</span></h2>
-            @if (accesos().length === 0) {
-              <p class="muted">Sin accesos registrados todavía.</p>
-            } @else {
+        <!-- HU24: auditoria de accesos -->
+        <section class="card lista">
+          <h2 class="lista-titulo">
+            <app-icon name="shield" [size]="20" />
+            Auditoría de accesos
+            <span class="muted">(usuario / fecha / acción)</span>
+          </h2>
+          @if (accesos().length === 0) {
+            <p class="muted">Sin accesos registrados todavía.</p>
+          } @else {
+            <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -85,148 +94,150 @@ import { AuthService } from '../../core/auth.service';
                 <tbody>
                   @for (a of accesos(); track a.id) {
                     <tr>
-                      <td>{{ a.username }}</td>
+                      <td>
+                        <span class="usuario">
+                          <span class="ini">{{ a.username.charAt(0) }}</span>
+                          <strong>{{ a.username }}</strong>
+                        </span>
+                      </td>
                       <td>
                         <span class="badge" [class]="'badge ' + a.accion">{{ a.accion }}</span>
                       </td>
-                      <td>{{ a.created_at | date: 'dd/MM/yy HH:mm:ss' }}</td>
+                      <td class="mono">{{ a.created_at | date: 'dd/MM/yy HH:mm:ss' }}</td>
                     </tr>
                   }
                 </tbody>
               </table>
-            }
-          </section>
-        }
-      </main>
+            </div>
+          }
+        </section>
+      }
     </div>
   `,
   styles: [
     `
-      .admin {
-        font-family: system-ui, sans-serif;
-        min-height: 100vh;
-        background: #f4f6fb;
-      }
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1rem 2rem;
-        background: #1a5fb4;
-        color: #fff;
-      }
-      h1 {
-        margin: 0;
-        font-size: 1.3rem;
-      }
-      .user {
-        display: flex;
-        gap: 1rem;
-        align-items: center;
-      }
-      .link {
-        color: #cfe3ff;
-        text-decoration: none;
-      }
-      button {
-        padding: 0.4rem 0.9rem;
-        border: 0;
-        border-radius: 6px;
-        background: #fff;
-        color: #1a5fb4;
-        cursor: pointer;
-      }
-      main {
-        max-width: 1100px;
-        margin: 2rem auto;
-        padding: 0 1rem;
+      .page {
         display: flex;
         flex-direction: column;
-        gap: 1.5rem;
+        gap: var(--sp-5);
       }
+      .page-head {
+        margin-bottom: 0;
+      }
+      .page-head p {
+        margin: 0;
+      }
+
       .grid {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(240px, 1fr));
-        gap: 1rem;
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: var(--sp-4);
       }
-      .card {
-        background: #fff;
-        border-radius: 12px;
-        padding: 1.4rem 1.6rem;
-        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+      .metrica {
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-1);
       }
-      h2 {
-        margin-top: 0;
-        color: #1a5fb4;
-        font-size: 1rem;
+      .metrica-icono {
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        border-radius: var(--r-sm);
+        background: var(--primary-50);
+        color: var(--primary-700);
+        margin-bottom: var(--sp-2);
+      }
+      .metrica h2 {
+        margin: 0;
+        font-size: var(--fs-md);
+        color: var(--ink-700);
+        font-weight: 600;
       }
       .big {
         font-size: 2rem;
-        font-weight: 700;
-        margin: 0.3rem 0;
-        color: #222;
+        font-weight: 800;
+        margin: var(--sp-1) 0;
+        color: var(--ink-900);
+        letter-spacing: -0.02em;
+        line-height: 1.1;
       }
-      .muted {
-        color: #667;
-        font-size: 0.85rem;
+
+      .lista-titulo {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        margin: 0 0 var(--sp-4);
+        font-size: var(--fs-lg);
       }
-      .error {
-        color: #c0392b;
+      .lista-titulo .material-symbols-outlined {
+        color: var(--primary-600);
       }
+      .lista-titulo .muted {
+        font-weight: 400;
+        font-size: var(--fs-sm);
+      }
+
       .etiquetas,
       .volumen {
         list-style: none;
         padding: 0;
-        margin: 0.6rem 0 0;
+        margin: var(--sp-2) 0 0;
         display: flex;
         flex-direction: column;
-        gap: 0.35rem;
-        font-size: 0.9rem;
+        gap: var(--sp-2);
+        font-size: var(--fs-sm);
       }
       .tag {
         display: inline-block;
-        background: #e3f2fd;
-        color: #0d47a1;
-        border-radius: 999px;
+        background: var(--primary-100);
+        color: var(--primary-800);
+        border-radius: var(--r-pill);
         padding: 0.1rem 0.55rem;
-        font-size: 0.72rem;
-        margin-right: 0.3rem;
+        font-size: var(--fs-xs);
+        font-weight: 600;
+        margin-right: var(--sp-1);
       }
-      table {
-        width: 100%;
-        border-collapse: collapse;
+      .volumen li {
+        display: flex;
+        align-items: baseline;
+        gap: var(--sp-2);
+        color: var(--ink-500);
       }
-      th,
-      td {
-        text-align: left;
-        padding: 0.55rem 0.5rem;
-        border-bottom: 1px solid #eef;
+      .volumen strong {
+        color: var(--ink-900);
+        font-size: var(--fs-lg);
       }
-      th {
-        font-size: 0.72rem;
+
+      .usuario {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-2);
+      }
+      .ini {
+        width: 28px;
+        height: 28px;
+        border-radius: 50%;
+        background: var(--primary-100);
+        color: var(--primary-800);
+        font-size: var(--fs-xs);
+        font-weight: 700;
+        display: grid;
+        place-items: center;
         text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #667;
       }
-      .badge {
-        font-size: 0.72rem;
-        padding: 0.2rem 0.55rem;
-        border-radius: 999px;
-        background: #eee;
-        color: #444;
-        white-space: nowrap;
-      }
+
       .badge.login {
-        background: #e8f5e9;
-        color: #1b5e20;
+        background: var(--success-100);
+        color: var(--success-700);
       }
       .badge.login_fallido {
-        background: #fdecea;
-        color: #b71c1c;
+        background: var(--danger-100);
+        color: var(--danger-700);
       }
       .badge.registro {
-        background: #e3f2fd;
-        color: #0d47a1;
+        background: var(--primary-100);
+        color: var(--primary-800);
       }
     `,
   ],

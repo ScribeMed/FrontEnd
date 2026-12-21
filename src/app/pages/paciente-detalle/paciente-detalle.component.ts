@@ -2,60 +2,70 @@ import { Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PacienteService, Patient, PatientConsulta } from '../../core/paciente.service';
+import { IconComponent } from '../../shared/icon.component';
 
 @Component({
   selector: 'app-paciente-detalle',
   standalone: true,
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, IconComponent],
   template: `
-    <div class="page">
-      <header>
-        <h1>ScribeMed — Historial del paciente</h1>
-        <nav>
-          <a routerLink="/pacientes">← Pacientes</a>
-          <a routerLink="/dashboard">Panel</a>
-        </nav>
-      </header>
+    <div class="page fade-up">
+      <nav class="miga">
+        <a class="link" routerLink="/pacientes">
+          <app-icon name="arrow_back" [size]="16" /> Pacientes
+        </a>
+      </nav>
 
-      <main>
-        @if (loading()) {
-          <div class="card center"><div class="spinner"></div><p>Cargando...</p></div>
-        } @else if (error()) {
-          <div class="card"><p class="error">{{ error() }}</p></div>
-        } @else if (patient()) {
-          <section class="card">
-            <div class="ficha-cabecera">
-              <h2>{{ patient()!.last_name }}, {{ patient()!.first_name }}</h2>
-              <a
-                class="btn-nueva"
-                routerLink="/grabacion"
-                [queryParams]="{ patient_id: patient()!.id }"
-              >
-                🎙️ Nueva consulta
-              </a>
-            </div>
-            <div class="datos">
-              <div><span class="etiqueta">DNI</span><p>{{ patient()!.dni }}</p></div>
+      @if (loading()) {
+        <div class="card center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
+      } @else if (error()) {
+        <div class="card"><p class="error">{{ error() }}</p></div>
+      } @else if (patient()) {
+        <section class="card ficha">
+          <div class="ficha-cabecera">
+            <div class="identidad">
+              <span class="avatar-grande">
+                {{ patient()!.last_name.charAt(0) }}{{ patient()!.first_name.charAt(0) }}
+              </span>
               <div>
-                <span class="etiqueta">Fecha de nacimiento</span>
-                <p>{{ patient()!.birth_date }}</p>
-              </div>
-              <div>
-                <span class="etiqueta">Sexo</span>
-                <p>{{ patient()!.sex === 'F' ? 'Femenino' : 'Masculino' }}</p>
-              </div>
-              <div>
-                <span class="etiqueta">Edad</span>
-                <p>{{ edad() }}</p>
+                <h2>{{ patient()!.last_name }}, {{ patient()!.first_name }}</h2>
+                <div class="tags">
+                  <span class="chip">
+                    <app-icon name="badge" [size]="14" /> DNI {{ patient()!.dni }}
+                  </span>
+                  <span class="chip">
+                    <app-icon name="calendar_today" [size]="14" />
+                    {{ patient()!.birth_date }}
+                  </span>
+                  <span class="chip">
+                    <app-icon name="person" [size]="14" />
+                    {{ patient()!.sex === 'F' ? 'Femenino' : 'Masculino' }}
+                  </span>
+                  <span class="chip">
+                    <app-icon name="hourglass_bottom" [size]="14" /> {{ edad() }}
+                  </span>
+                </div>
               </div>
             </div>
-          </section>
+            <a
+              class="btn"
+              routerLink="/grabacion"
+              [queryParams]="{ patient_id: patient()!.id }"
+            >
+              <app-icon name="mic" [size]="18" /> Nueva consulta
+            </a>
+          </div>
+        </section>
 
-          <section class="card">
-            <h3>Consultas ({{ consultas().length }})</h3>
-            @if (consultas().length === 0) {
-              <p class="empty">Este paciente aun no tiene consultas.</p>
-            } @else {
+        <section class="card">
+          <h3 class="seccion-titulo">
+            <app-icon name="history" [size]="20" />
+            Consultas ({{ consultas().length }})
+          </h3>
+          @if (consultas().length === 0) {
+            <p class="empty">Este paciente aún no tiene consultas.</p>
+          } @else {
+            <div class="table-wrap">
               <table>
                 <thead>
                   <tr>
@@ -68,7 +78,10 @@ import { PacienteService, Patient, PatientConsulta } from '../../core/paciente.s
                 <tbody>
                   @for (c of consultas(); track c.id) {
                     <tr>
-                      <td>{{ c.created_at | date: 'dd/MM/yyyy HH:mm' }}</td>
+                      <td class="fecha">
+                        <app-icon name="event" [size]="16" />
+                        {{ c.created_at | date: 'dd/MM/yyyy HH:mm' }}
+                      </td>
                       <td>
                         <span class="badge" [class]="'badge ' + c.status">
                           {{ c.status }}
@@ -77,182 +90,137 @@ import { PacienteService, Patient, PatientConsulta } from '../../core/paciente.s
                       <td class="preview">
                         {{ c.transcription ? truncar(c.transcription) : '—' }}
                       </td>
-                      <td>
+                      <td class="right">
                         <a class="link" [routerLink]="['/consultas', c.id]">Abrir →</a>
                       </td>
                     </tr>
                   }
                 </tbody>
               </table>
-            }
-          </section>
-        }
-      </main>
+            </div>
+          }
+        </section>
+      }
     </div>
   `,
   styles: [
     `
       .page {
-        font-family: system-ui, sans-serif;
-        min-height: 100vh;
-        background: #f4f6fb;
-      }
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1rem 2rem;
-        background: #1a5fb4;
-        color: #fff;
-      }
-      h1 {
-        margin: 0;
-        font-size: 1.2rem;
-      }
-      nav {
-        display: flex;
-        gap: 1rem;
-      }
-      nav a {
-        color: #fff;
-        text-decoration: none;
-        font-size: 0.9rem;
-      }
-      main {
-        max-width: 960px;
-        margin: 2rem auto;
-        padding: 0 1rem;
         display: flex;
         flex-direction: column;
-        gap: 1.5rem;
+        gap: var(--sp-4);
       }
-      .card {
-        background: #fff;
-        border-radius: 12px;
-        padding: 1.5rem 2rem;
-        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+      .miga {
+        font-size: var(--fs-sm);
       }
-      h2 {
-        margin-top: 0;
-        color: #1a5fb4;
+      .miga .link {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-1);
       }
+
+      /* Ficha de identidad */
       .ficha-cabecera {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        gap: 1rem;
+        gap: var(--sp-5);
         flex-wrap: wrap;
-        margin-bottom: 1rem;
       }
-      .btn-nueva {
-        background: #1a5fb4;
+      .identidad {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-4);
+        min-width: 0;
+      }
+      .avatar-grande {
+        width: 64px;
+        height: 64px;
+        border-radius: 50%;
+        background: linear-gradient(135deg, var(--primary-600), var(--primary-800));
         color: #fff;
-        padding: 0.55rem 1.1rem;
-        border-radius: 8px;
-        text-decoration: none;
-        font-size: 0.9rem;
+        font-size: var(--fs-xl);
+        font-weight: 700;
+        display: grid;
+        place-items: center;
+        text-transform: uppercase;
+        flex-shrink: 0;
+      }
+      .identidad h2 {
+        margin: 0 0 var(--sp-2);
+        font-size: var(--fs-xl);
+      }
+      .tags {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sp-2);
+      }
+
+      /* Secciones */
+      .seccion-titulo {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
+        margin: 0 0 var(--sp-4);
+        color: var(--ink-900);
+      }
+      .seccion-titulo .material-symbols-outlined {
+        color: var(--primary-600);
+      }
+
+      .fecha {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-2);
         white-space: nowrap;
       }
-      .btn-nueva:hover {
-        background: #174e94;
-      }
-      h3 {
-        margin-top: 0;
-        color: #334;
-      }
-      .datos {
-        display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(160px, 1fr));
-        gap: 1rem;
-      }
-      .etiqueta {
-        font-size: 0.72rem;
-        font-weight: 700;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #1a5fb4;
-      }
-      .datos p {
-        margin: 0.2rem 0 0;
-        font-size: 1rem;
-      }
-      table {
-        width: 100%;
-        border-collapse: collapse;
-      }
-      th,
-      td {
-        text-align: left;
-        padding: 0.7rem 0.5rem;
-        border-bottom: 1px solid #eef;
-        vertical-align: top;
-      }
-      th {
-        font-size: 0.75rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #667;
+      .fecha .material-symbols-outlined {
+        color: var(--ink-400);
+        font-size: 17px;
       }
       .preview {
-        color: #556;
-        font-size: 0.88rem;
+        color: var(--ink-500);
+        font-size: var(--fs-sm);
         max-width: 340px;
       }
-      .badge {
-        font-size: 0.72rem;
-        padding: 0.2rem 0.55rem;
-        border-radius: 999px;
-        background: #eee;
-        color: #444;
+      .right {
+        text-align: right;
         white-space: nowrap;
       }
+
       .badge.transcrita {
-        background: #e3f2fd;
-        color: #0d47a1;
+        background: var(--primary-100);
+        color: var(--primary-800);
       }
       .badge.estructurada,
       .badge.estructurando {
-        background: #e8f5e9;
-        color: #1b5e20;
+        background: var(--success-100);
+        color: var(--success-700);
       }
-      .badge.procesando {
-        background: #fff3e0;
-        color: #e65100;
+      .badge.procesando,
+      .badge.pendiente {
+        background: var(--warning-100);
+        color: var(--warning-700);
       }
-      .link {
-        color: #1a5fb4;
-        text-decoration: none;
-        white-space: nowrap;
+      .badge.revision {
+        background: var(--accent-100);
+        color: var(--accent-600);
       }
-      .link:hover {
-        text-decoration: underline;
-      }
-      .center {
-        text-align: center;
-        color: #667;
-      }
-      .spinner {
-        width: 40px;
-        height: 40px;
-        margin: 1rem auto;
-        border: 4px solid #dde;
-        border-top-color: #1a5fb4;
-        border-radius: 50%;
-        animation: spin 0.9s linear infinite;
-      }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
+
+      /* Móvil */
+      @media (max-width: 640px) {
+        .ficha-cabecera {
+          align-items: stretch;
         }
-      }
-      .error {
-        color: #c0392b;
-        text-align: center;
-      }
-      .empty {
-        color: #667;
-        text-align: center;
-        padding: 1.5rem 0;
+        .identidad {
+          align-items: flex-start;
+        }
+        .ficha-cabecera .btn {
+          width: 100%;
+        }
+        .preview {
+          max-width: 160px;
+        }
       }
     `,
   ],

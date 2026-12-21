@@ -231,7 +231,8 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   await expect(page.getByText('Consultas (1)')).toBeVisible();
 
   await page.goto('/dashboard');
-  await expect(page.getByText('Nueva consulta')).toBeVisible();
+  // la tarjeta de accion del panel (el sidebar tambien enlaza "Nueva consulta")
+  await expect(page.locator('a.accion.principal')).toContainText('Nueva consulta');
 });
 
 test('panel de administracion: metricas de IA y auditoria de accesos (HU24/HU29)', async ({
@@ -326,10 +327,11 @@ test('paciente existente admite una segunda consulta y el panel agrupa por pacie
 
   // ── Paciente con 2 consultas creadas via API ─────────────────────
   const dni = `8${Date.now()}`.slice(0, 15);
+  const marca = Date.now().toString().slice(-6); // nombre unico por corrida
   const pRes = await request.post(`${API}/pacientes`, {
     headers: auth,
     data: {
-      first_name: 'Segunda',
+      first_name: `Segunda ${marca}`,
       last_name: 'Cita',
       dni,
       birth_date: '1985-04-12',
@@ -348,14 +350,16 @@ test('paciente existente admite una segunda consulta y el panel agrupa por pacie
 
   // ── Dashboard: las consultas quedan agrupadas por paciente ──────
   await page.goto('/dashboard');
-  const grupo = page.locator('tr.grupo', { hasText: 'Cita, Segunda' });
+  const grupo = page.locator('tr.grupo', { hasText: `Cita, Segunda ${marca}` });
   await expect(grupo).toBeVisible();
   await expect(grupo).toContainText('2 consultas');
   await expect(grupo).toContainText('Ver ficha →');
 
   // ── Ficha del paciente: boton "Nueva consulta" ───────────────────
   await page.goto(`/pacientes/${paciente.id}`);
-  await expect(page.getByRole('link', { name: /Nueva consulta/ })).toBeVisible();
+  await expect(
+    page.locator('main').getByRole('link', { name: /Nueva consulta/ })
+  ).toBeVisible();
 
   // ── Flujo con paciente ya existente (?patient_id=) ───────────────
   await page.goto(`/grabacion?patient_id=${paciente.id}`);
@@ -382,4 +386,59 @@ test('paciente existente admite una segunda consulta y el panel agrupa por pacie
   await expect(
     page.getByText(/No existe paciente con ese DNI/)
   ).toBeVisible();
+});
+
+test('layout responsive: sidebar como drawer y sin desborde a 375px', async ({
+  page,
+  request,
+}) => {
+  const login = await request.post(`${API}/auth/login`, {
+    form: { username: 'alejandro', password: 'clave12345' },
+  });
+  expect(login.ok()).toBeTruthy();
+
+  await page.goto('/login');
+  await page.locator('input[formcontrolname="username"]').fill('alejandro');
+  await page.locator('input[formcontrolname="password"]').fill('clave12345');
+  await page.getByRole('button', { name: 'Ingresar' }).click();
+  await page.waitForURL('**/dashboard');
+
+  // ── Escritorio: el sidebar esta visible a la izquierda ──────────
+  await page.setViewportSize({ width: 1280, height: 800 });
+  await page.goto('/dashboard');
+  let box = await page.locator('.sidebar').boundingBox();
+  expect(box).not.toBeNull();
+  expect(Math.round(box!.x)).toBe(0);
+  await expect(
+    page.getByRole('button', { name: 'Abrir menú de navegación' })
+  ).toBeHidden();
+
+  // ── Movil 375px: sidebar fuera de pantalla + drawer con menu ────
+  await page.setViewportSize({ width: 375, height: 812 });
+  await page.goto('/dashboard');
+  await expect(
+    page.getByRole('button', { name: 'Abrir menú de navegación' })
+  ).toBeVisible();
+  box = await page.locator('.sidebar').boundingBox();
+  expect(box).not.toBeNull();
+  expect(box!.x + box!.width).toBeLessThanOrEqual(1); // completamente oculta
+
+  // abrir el drawer: el sidebar entra en pantalla (espera la transicion)
+  await page.getByRole('button', { name: 'Abrir menú de navegación' }).click();
+  await expect
+    .poll(async () => {
+      const b = await page.locator('.sidebar').boundingBox();
+      return b ? Math.round(b.x) : null;
+    })
+    .toBe(0);
+  await expect(page.locator('.backdrop')).toBeVisible();
+
+  // sin scroll horizontal en las paginas principales
+  for (const ruta of ['/dashboard', '/pacientes', '/grabacion']) {
+    await page.goto(ruta);
+    const desborde = await page.evaluate(
+      () => document.documentElement.scrollWidth - document.documentElement.clientWidth
+    );
+    expect(desborde, `${ruta} tiene scroll horizontal a 375px`).toBeLessThanOrEqual(1);
+  }
 });

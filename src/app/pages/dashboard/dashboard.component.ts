@@ -4,51 +4,53 @@ import { RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { Consulta, ConsultaService } from '../../core/consulta.service';
 import { PacienteService, Patient } from '../../core/paciente.service';
+import { IconComponent } from '../../shared/icon.component';
 
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, IconComponent],
   template: `
-    <div class="dash">
-      <header>
-        <h1>ScribeMed</h1>
-        <div class="user">
-          <span>{{ auth.user()?.username }} ({{ auth.user()?.role }})</span>
-          <button (click)="auth.logout()">Salir</button>
+    <div class="page fade-up">
+      <div class="page-head">
+        <div>
+          <p class="muted bienvenido">
+            Bienvenido, <strong>{{ auth.user()?.username }}</strong> ·
+            {{ auth.user()?.role === 'admin' ? 'Administrador' : 'Profesional de salud' }}
+          </p>
         </div>
-      </header>
+        <a class="btn" routerLink="/grabacion">
+          <app-icon name="mic" [size]="18" /> Nueva consulta
+        </a>
+      </div>
 
-      <main>
-        <section class="acciones">
-          <a class="card accion principal" routerLink="/grabacion">
-            <span class="icono">🎙️</span>
-            <span class="titulo">Nueva consulta</span>
-            <span class="desc">Grabar, transcribir y generar la historia clínica</span>
-          </a>
-          <a class="card accion" routerLink="/pacientes">
-            <span class="icono">👥</span>
-            <span class="titulo">Pacientes</span>
-            <span class="desc">Buscar y ver el historial de cada paciente</span>
-          </a>
-          @if (auth.user()?.role === 'admin') {
-            <a class="card accion" routerLink="/admin">
-              <span class="icono">⚙️</span>
-              <span class="titulo">Administración</span>
-              <span class="desc">Métricas de IA y auditoría de accesos</span>
-            </a>
-          }
-        </section>
+      <section class="acciones">
+        <a class="card accion principal" routerLink="/grabacion">
+          <span class="icono"><app-icon name="mic" [size]="30" [fill]="true" /></span>
+          <span class="titulo">Nueva consulta</span>
+          <span class="desc">Grabar, transcribir y generar la historia clínica</span>
+          <span class="go"><app-icon name="arrow_forward" [size]="20" /></span>
+        </a>
+        <a class="card accion" routerLink="/pacientes">
+          <span class="icono"><app-icon name="group" [size]="30" /></span>
+          <span class="titulo">Pacientes</span>
+          <span class="desc">Buscar y ver el historial de cada paciente</span>
+          <span class="go"><app-icon name="arrow_forward" [size]="20" /></span>
+        </a>
+      </section>
 
-        <section class="card lista">
+      <section class="card lista">
+        <div class="lista-head">
           <h2>Últimas consultas <span class="muted">(agrupadas por paciente)</span></h2>
-          @if (loading()) {
-            <p class="muted">Cargando...</p>
-          } @else if (error()) {
-            <p class="error">{{ error() }}</p>
-          } @else if (consultas().length === 0) {
-            <p class="muted">Todavía no hay consultas. Empieza con una nueva.</p>
-          } @else {
+        </div>
+        @if (loading()) {
+          <div class="center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
+        } @else if (error()) {
+          <p class="error">{{ error() }}</p>
+        } @else if (consultas().length === 0) {
+          <p class="empty">Todavía no hay consultas. Empieza con una nueva.</p>
+        } @else {
+          <div class="table-wrap">
             <table>
               <thead>
                 <tr>
@@ -62,7 +64,10 @@ import { PacienteService, Patient } from '../../core/paciente.service';
                 @for (g of grupos(); track g.patientId) {
                   <tr class="grupo">
                     <td colspan="4">
-                      👤 <strong>{{ g.nombre }}</strong>
+                      <span class="grupo-nombre">
+                        <app-icon name="person" [size]="17" [fill]="true" />
+                        <strong>{{ g.nombre }}</strong>
+                      </span>
                       <span class="grupo-count">
                         {{ g.consultas.length }}
                         {{ g.consultas.length === 1 ? 'consulta' : 'consultas' }}
@@ -74,12 +79,12 @@ import { PacienteService, Patient } from '../../core/paciente.service';
                   </tr>
                   @for (c of g.consultas; track c.id) {
                     <tr>
-                      <td>{{ c.id }}</td>
+                      <td class="mono">#{{ c.id }}</td>
                       <td>{{ c.created_at | date: 'dd/MM HH:mm' }}</td>
                       <td>
                         <span class="badge" [class]="'badge ' + c.status">{{ c.status }}</span>
                       </td>
-                      <td>
+                      <td class="right">
                         <a class="link" [routerLink]="['/consultas', c.id]">Abrir →</a>
                       </td>
                     </tr>
@@ -87,162 +92,176 @@ import { PacienteService, Patient } from '../../core/paciente.service';
                 }
               </tbody>
             </table>
-          }
-        </section>
-      </main>
+          </div>
+        }
+      </section>
     </div>
   `,
   styles: [
     `
-      .dash {
-        font-family: system-ui, sans-serif;
-        min-height: 100vh;
-        background: #f4f6fb;
-      }
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1rem 2rem;
-        background: #1a5fb4;
-        color: #fff;
-      }
-      h1 {
-        margin: 0;
-        font-size: 1.3rem;
-      }
-      .user {
-        display: flex;
-        gap: 1rem;
-        align-items: center;
-      }
-      button {
-        padding: 0.4rem 0.9rem;
-        border: 0;
-        border-radius: 6px;
-        background: #fff;
-        color: #1a5fb4;
-        cursor: pointer;
-      }
-      main {
-        max-width: 1000px;
-        margin: 2rem auto;
-        padding: 0 1rem;
+      .page {
         display: flex;
         flex-direction: column;
-        gap: 1.5rem;
+        gap: var(--sp-5);
       }
+      .page-head {
+        margin-bottom: 0;
+      }
+      .page-head h1 {
+        margin: 0;
+      }
+      .bienvenido {
+        margin: var(--sp-1) 0 0;
+        font-size: var(--fs-md);
+      }
+      .bienvenido strong {
+        color: var(--ink-900);
+      }
+
+      /* Acciones rápidas */
       .acciones {
         display: grid;
-        grid-template-columns: repeat(auto-fit, minmax(260px, 1fr));
-        gap: 1rem;
-      }
-      .card {
-        background: #fff;
-        border-radius: 12px;
-        padding: 1.5rem 2rem;
-        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
+        grid-template-columns: repeat(auto-fit, minmax(250px, 1fr));
+        gap: var(--sp-4);
       }
       .accion {
+        position: relative;
         display: flex;
         flex-direction: column;
-        gap: 0.3rem;
+        gap: var(--sp-1);
         text-decoration: none;
         color: inherit;
-        border: 2px solid transparent;
-        transition: border-color 0.15s;
+        border: 1px solid var(--line-soft);
+        transition:
+          transform 0.15s var(--ease),
+          box-shadow 0.15s var(--ease),
+          border-color 0.15s var(--ease);
+        overflow: hidden;
       }
       .accion:hover {
-        border-color: #1a5fb4;
+        transform: translateY(-2px);
+        box-shadow: var(--shadow-2);
+        border-color: var(--primary-200);
+      }
+      .accion .icono {
+        display: grid;
+        place-items: center;
+        width: 52px;
+        height: 52px;
+        border-radius: var(--r-md);
+        background: var(--primary-50);
+        color: var(--primary-700);
+        margin-bottom: var(--sp-2);
       }
       .accion.principal {
-        background: #1a5fb4;
+        background: linear-gradient(135deg, var(--primary-700) 0%, var(--primary-800) 100%);
+        border-color: transparent;
+        color: #fff;
+      }
+      .accion.principal .icono {
+        background: rgba(255, 255, 255, 0.16);
         color: #fff;
       }
       .accion.principal .desc {
         color: #cfe3ff;
       }
-      .icono {
-        font-size: 1.8rem;
+      .accion.principal:hover {
+        box-shadow: var(--shadow-3);
+        border-color: transparent;
       }
-      .titulo {
-        font-size: 1.1rem;
+      .accion .titulo {
+        font-size: var(--fs-lg);
         font-weight: 700;
       }
-      .desc {
-        font-size: 0.85rem;
-        color: #667;
+      .accion .desc {
+        font-size: var(--fs-sm);
+        color: var(--ink-500);
       }
-      h2 {
-        margin-top: 0;
-        color: #1a5fb4;
-        font-size: 1.05rem;
+      .accion .go {
+        position: absolute;
+        top: var(--sp-4);
+        right: var(--sp-4);
+        opacity: 0.5;
+        transition:
+          opacity 0.15s var(--ease),
+          transform 0.15s var(--ease);
       }
-      table {
-        width: 100%;
-        border-collapse: collapse;
+      .accion:hover .go {
+        opacity: 1;
+        transform: translateX(3px);
       }
-      th,
-      td {
-        text-align: left;
-        padding: 0.6rem 0.5rem;
-        border-bottom: 1px solid #eef;
+      .accion.principal .go {
+        opacity: 0.8;
       }
-      th {
-        font-size: 0.72rem;
-        text-transform: uppercase;
-        letter-spacing: 0.05em;
-        color: #667;
+
+      /* Lista */
+      .lista-head h2 {
+        margin: 0 0 var(--sp-4);
+        font-size: var(--fs-lg);
       }
+      .lista-head .muted {
+        font-weight: 400;
+        font-size: var(--fs-sm);
+      }
+
       tr.grupo td {
-        background: #eef3fb;
-        border-bottom: 1px solid #dce6f5;
-        padding-top: 0.75rem;
+        background: var(--primary-50);
+        border-bottom: 1px solid var(--primary-100);
+        padding-top: var(--sp-4);
+        padding-bottom: var(--sp-3);
+      }
+      tr.grupo:hover td {
+        background: var(--primary-50);
+      }
+      .grupo-nombre {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-2);
+        color: var(--primary-800);
+        margin-right: var(--sp-3);
+      }
+      .grupo-nombre .material-symbols-outlined {
+        color: var(--primary-600);
       }
       .grupo-count {
         display: inline-block;
-        margin: 0 0.75rem;
-        font-size: 0.72rem;
-        background: #dce6f5;
-        color: #174e94;
+        margin: 0 var(--sp-3);
+        font-size: var(--fs-xs);
+        background: var(--primary-100);
+        color: var(--primary-800);
         padding: 0.15rem 0.55rem;
-        border-radius: 999px;
+        border-radius: var(--r-pill);
         font-weight: 600;
       }
-      .badge {
-        font-size: 0.72rem;
-        padding: 0.2rem 0.55rem;
-        border-radius: 999px;
-        background: #eee;
-        color: #444;
-        white-space: nowrap;
+      .right {
+        text-align: right;
       }
+
+      /* Estados de consulta */
       .badge.transcrita {
-        background: #e3f2fd;
-        color: #0d47a1;
+        background: var(--primary-100);
+        color: var(--primary-800);
       }
       .badge.estructurada,
       .badge.estructurando {
-        background: #e8f5e9;
-        color: #1b5e20;
+        background: var(--success-100);
+        color: var(--success-700);
       }
-      .badge.procesando {
-        background: #fff3e0;
-        color: #e65100;
+      .badge.procesando,
+      .badge.pendiente {
+        background: var(--warning-100);
+        color: var(--warning-700);
       }
-      .link {
-        color: #1a5fb4;
-        text-decoration: none;
-        white-space: nowrap;
+      .badge.revision {
+        background: var(--accent-100);
+        color: var(--accent-600);
       }
-      .link:hover {
-        text-decoration: underline;
-      }
-      .muted {
-        color: #667;
-      }
-      .error {
-        color: #c0392b;
+
+      /* Móvil */
+      @media (max-width: 640px) {
+        .page-head .btn {
+          width: 100%;
+        }
       }
     `,
   ],

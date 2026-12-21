@@ -9,6 +9,7 @@ import {
   HistoriaClinica,
   HistoriaGenerada,
 } from '../../core/consulta.service';
+import { IconComponent } from '../../shared/icon.component';
 
 type Tab = 'transcripcion' | 'historia' | 'fhir';
 
@@ -25,665 +26,629 @@ interface CampoHistoria {
 @Component({
   selector: 'app-consulta-detalle',
   standalone: true,
-  imports: [RouterLink, DatePipe],
+  imports: [RouterLink, DatePipe, IconComponent],
   template: `
-    <div class="page">
-      <header>
-        <h1>ScribeMed — Consulta #{{ consultaId }}</h1>
-        <nav>
-          <a routerLink="/dashboard">Panel</a>
-          <a routerLink="/pacientes">Pacientes</a>
-        </nav>
-      </header>
-
-      <main>
-        @if (loading()) {
-          <div class="card center"><div class="spinner"></div><p>Cargando...</p></div>
-        } @else if (error()) {
-          <div class="card"><p class="error">{{ error() }}</p></div>
-        } @else {
-          <!-- Cabecera -->
-          <section class="card cabecera">
+    <div class="page fade-up">
+      @if (loading()) {
+        <div class="card center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
+      } @else if (error()) {
+        <div class="card"><p class="error">{{ error() }}</p></div>
+      } @else {
+        <!-- Cabecera -->
+        <section class="card cabecera">
+          <div class="cab-id">
+            <span class="cab-icono"><app-icon name="receipt_long" [size]="24" /></span>
             <div>
-              <span class="etiqueta">Estado</span>
-              <p>
-                <span class="badge" [class]="'badge ' + (consulta()?.status ?? '')">
-                  {{ consulta()?.status }}
-                </span>
-              </p>
+              <span class="etiqueta">Consulta</span>
+              <p class="cab-num">#{{ consultaId }}</p>
             </div>
-            <div>
-              <span class="etiqueta">Fecha</span>
-              <p>{{ consulta()?.created_at | date: 'dd/MM/yyyy HH:mm' }}</p>
-            </div>
-            <div>
-              <span class="etiqueta">Paciente</span>
-              <p>
-                <a class="link" [routerLink]="['/pacientes', consulta()?.patient_id]">
-                  Ver ficha →
-                </a>
-              </p>
-            </div>
-            <div>
-              <span class="etiqueta">Médico ID</span>
-              <p>{{ consulta()?.medico_id }}</p>
-            </div>
-          </section>
-
-          <!-- Pestañas -->
-          <div class="tabs">
-            <button
-              [class.active]="tab() === 'transcripcion'"
-              (click)="tab.set('transcripcion')"
-            >
-              📝 Transcripción
-            </button>
-            <button [class.active]="tab() === 'historia'" (click)="cargarHistoria()">
-              🩺 Historia clínica
-            </button>
-            <button [class.active]="tab() === 'fhir'" (click)="cargarHistoria('fhir')">
-              🔗 JSON FHIR
-            </button>
           </div>
+          <div>
+            <span class="etiqueta">Estado</span>
+            <p>
+              <span class="badge" [class]="'badge ' + (consulta()?.status ?? '')">
+                {{ consulta()?.status }}
+              </span>
+            </p>
+          </div>
+          <div>
+            <span class="etiqueta">Fecha</span>
+            <p>{{ consulta()?.created_at | date: 'dd/MM/yyyy HH:mm' }}</p>
+          </div>
+          <div>
+            <span class="etiqueta">Paciente</span>
+            <p>
+              <a class="link" [routerLink]="['/pacientes', consulta()?.patient_id]">
+                Ver ficha →
+              </a>
+            </p>
+          </div>
+          <div>
+            <span class="etiqueta">Médico ID</span>
+            <p>{{ consulta()?.medico_id }}</p>
+          </div>
+        </section>
 
-          <!-- TAB 1: Transcripcion + entidades -->
-          @if (tab() === 'transcripcion') {
-            <section class="card">
-              @if (consulta()?.transcription) {
-                @if (bajaConfianzaAsr()) {
-                  <p class="aviso">
-                    ⚠ Confianza baja de la transcripción (ASR). Revise el
-                    texto antes de generar la historia.
-                  </p>
-                }
-                @if (entities().length > 0) {
-                  <div class="legend">
-                    @for (item of legend(); track item.label) {
-                      <span class="chip" [class]="'chip ent-' + item.label.toLowerCase()">
-                        {{ item.name }}: {{ item.count }}
-                      </span>
-                    }
-                  </div>
-                }
-                @if (entidadesBajas().length > 0) {
-                  <div class="legend bajas">
-                    <span class="etiqueta">⚠ Baja confianza (revise):</span>
-                    @for (e of entidadesBajas(); track e.start + '-' + e.end) {
-                      <span class="chip chip-baja" [title]="e.label_name">
-                        ⚠ {{ e.text }}
-                      </span>
-                    }
-                  </div>
-                }
-                <p class="transcript" [innerHTML]="highlightedHtml()"></p>
-              } @else {
-                <p class="empty">Esta consulta aun no tiene transcripcion.</p>
+        <!-- Pestañas -->
+        <div class="tabs">
+          <button
+            [class.active]="tab() === 'transcripcion'"
+            (click)="tab.set('transcripcion')"
+          >
+            <app-icon name="notes" [size]="18" />
+            Transcripción
+          </button>
+          <button [class.active]="tab() === 'historia'" (click)="cargarHistoria()">
+            <app-icon name="stethoscope" [size]="18" />
+            Historia clínica
+          </button>
+          <button [class.active]="tab() === 'fhir'" (click)="cargarHistoria('fhir')">
+            <app-icon name="data_object" [size]="18" />
+            JSON FHIR
+          </button>
+        </div>
+
+        <!-- TAB 1: Transcripcion + entidades -->
+        @if (tab() === 'transcripcion') {
+          <section class="card">
+            @if (consulta()?.transcription) {
+              @if (bajaConfianzaAsr()) {
+                <p class="aviso aviso-icono">
+                  <app-icon name="warning" [size]="18" [fill]="true" />
+                  Confianza baja de la transcripción (ASR). Revise el
+                  texto antes de generar la historia.
+                </p>
               }
-            </section>
-          }
-
-          <!-- TAB 2: Historia clinica -->
-          @if (tab() === 'historia') {
-            @if (loadingHistoria()) {
-              <div class="card center"><div class="spinner"></div><p>Cargando historia...</p></div>
-            } @else if (historia()) {
-              <section class="card">
-                <div class="barra">
-                  <span class="etiqueta">Historia clínica generada</span>
-                  <div>
-                    <button class="secundario" (click)="descargarPdf()" [disabled]="pdfLoading()">
-                      {{ pdfLoading() ? 'Generando...' : '📄 Descargar PDF' }}
-                    </button>
-                    <button class="secundario" (click)="backupDrive()" [disabled]="pdfLoading()">
-                      ☁️ Backup Drive
-                    </button>
-                  </div>
-                </div>
-                @if (pdfMsg()) {
-                  <p class="ok">{{ pdfMsg() }}</p>
-                }
-                <div class="fhir-chips">
-                  @for (item of fhirChips(); track item.type) {
-                    <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
+              @if (entities().length > 0) {
+                <div class="legend">
+                  @for (item of legend(); track item.label) {
+                    <span class="chip" [class]="'chip ent-' + item.label.toLowerCase()">
+                      {{ item.name }}: {{ item.count }}
+                    </span>
                   }
                 </div>
-                @if (editMsg()) {
-                  <p class="ok">{{ editMsg() }}</p>
+              }
+              @if (entidadesBajas().length > 0) {
+                <div class="legend bajas">
+                  <span class="etiqueta">
+                    <app-icon name="warning" [size]="15" />
+                    Baja confianza (revise):
+                  </span>
+                  @for (e of entidadesBajas(); track e.start + '-' + e.end) {
+                    <span class="chip chip-baja" [title]="e.label_name">
+                      <app-icon name="error" [size]="13" />
+                      {{ e.text }}
+                    </span>
+                  }
+                </div>
+              }
+              <p class="transcript" [innerHTML]="highlightedHtml()"></p>
+            } @else {
+              <p class="empty">Esta consulta aun no tiene transcripcion.</p>
+            }
+          </section>
+        }
+
+        <!-- TAB 2: Historia clinica -->
+        @if (tab() === 'historia') {
+          @if (loadingHistoria()) {
+            <div class="card center"><div class="spinner"></div><p class="muted">Cargando historia...</p></div>
+          } @else if (historia()) {
+            <section class="card">
+              <div class="barra">
+                <span class="etiqueta">Historia clínica generada</span>
+                <div class="barra-acciones">
+                  <button class="btn-ghost" (click)="descargarPdf()" [disabled]="pdfLoading()">
+                    <app-icon name="picture_as_pdf" [size]="18" />
+                    {{ pdfLoading() ? 'Generando...' : 'Descargar PDF' }}
+                  </button>
+                  <button class="btn-ghost" (click)="backupDrive()" [disabled]="pdfLoading()">
+                    <app-icon name="cloud_upload" [size]="18" />
+                    Backup Drive
+                  </button>
+                </div>
+              </div>
+              @if (pdfMsg()) {
+                <p class="ok">{{ pdfMsg() }}</p>
+              }
+              <div class="fhir-chips">
+                @for (item of fhirChips(); track item.type) {
+                  <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
                 }
-                @if (historia()!.contenido.dudas?.length) {
-                  <div class="aviso">
-                    <strong>⚠ Dudas detectadas — revisión manual:</strong>
+              </div>
+              @if (editMsg()) {
+                <p class="ok">{{ editMsg() }}</p>
+              }
+              @if (historia()!.contenido.dudas?.length) {
+                <div class="aviso aviso-icono">
+                  <app-icon name="help" [size]="18" [fill]="true" />
+                  <div>
+                    <strong>Dudas detectadas — revisión manual:</strong>
                     <ul>
                       @for (d of historia()!.contenido.dudas; track d) {
                         <li>{{ d }}</li>
                       }
                     </ul>
                   </div>
-                }
-                <div class="historia">
-                  @for (campo of campos(); track campo.key) {
-                    @if (campo.visible) {
-                      <div class="campo" [class.alergias]="campo.key === 'alergias'">
-                        <span class="etiqueta">{{ campo.label }}</span>
-                        @if (editingField() === campo.key) {
-                          <textarea
-                            rows="3"
-                            [value]="editValue()"
-                            (input)="onEditInput($event)"
-                            [attr.aria-label]="'Editar ' + campo.label"
-                          ></textarea>
-                          <div class="edit-acciones">
-                            <button
-                              (click)="aplicarCampo(campo)"
-                              [disabled]="editSaving()"
-                            >
-                              {{ editSaving() ? 'Aplicando...' : 'Aplicar' }}
-                            </button>
-                            <button class="secundario" (click)="cancelarEdicion()">
-                              Cancelar
-                            </button>
-                          </div>
-                          @if (editError()) {
-                            <p class="error">{{ editError() }}</p>
-                          }
-                        } @else {
-                          <div class="valor-fila">
-                            @if (campo.esLista) {
-                              @if (campo.items.length === 0) {
-                                <p>—</p>
-                              } @else if (campo.key === 'alergias') {
-                                <p>{{ campo.items.join(', ') }}</p>
-                              } @else {
-                                <ul>
-                                  @for (item of campo.items; track item) {
-                                    <li>{{ item }}</li>
-                                  }
-                                </ul>
-                              }
-                            } @else {
-                              <p [class.dx]="campo.key === 'diagnostico'">
-                                {{ campo.texto || '—' }}
-                              </p>
-                            }
-                            <button
-                              class="editar"
-                              (click)="iniciarEdicion(campo)"
-                              title="Editar campo"
-                              [attr.aria-label]="'Editar ' + campo.label"
-                            >
-                              ✏️
-                            </button>
-                          </div>
+                </div>
+              }
+              <div class="historia">
+                @for (campo of campos(); track campo.key) {
+                  @if (campo.visible) {
+                    <div class="campo" [class.alergias]="campo.key === 'alergias'">
+                      <span class="etiqueta">{{ campo.label }}</span>
+                      @if (editingField() === campo.key) {
+                        <textarea
+                          rows="3"
+                          [value]="editValue()"
+                          (input)="onEditInput($event)"
+                          [attr.aria-label]="'Editar ' + campo.label"
+                        ></textarea>
+                        <div class="edit-acciones">
+                          <button
+                            (click)="aplicarCampo(campo)"
+                            [disabled]="editSaving()"
+                          >
+                            {{ editSaving() ? 'Aplicando...' : 'Aplicar' }}
+                          </button>
+                          <button class="btn-ghost" (click)="cancelarEdicion()">
+                            Cancelar
+                          </button>
+                        </div>
+                        @if (editError()) {
+                          <p class="error">{{ editError() }}</p>
                         }
-                      </div>
-                    }
-                  }
-                </div>
-
-                <!-- HU21 + HU20: validacion clinica y guardado definitivo -->
-                <div class="validacion">
-                  <span class="etiqueta">Validación clínica</span>
-                  <div class="checks">
-                    <label>
-                      <input
-                        type="checkbox"
-                        [checked]="secciones().anamnesis"
-                        (change)="toggleSeccion('anamnesis', $event)"
-                      />
-                      Anamnesis
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        [checked]="secciones().diagnostico"
-                        (change)="toggleSeccion('diagnostico', $event)"
-                      />
-                      Diagnóstico
-                    </label>
-                    <label>
-                      <input
-                        type="checkbox"
-                        [checked]="secciones().tratamiento"
-                        (change)="toggleSeccion('tratamiento', $event)"
-                      />
-                      Tratamiento
-                    </label>
-                  </div>
-                  @if (!seccionesCompletas()) {
-                    <p class="aviso">Debe revisar todas las secciones antes de guardar</p>
-                  }
-                  @if (confirmError()) {
-                    <p class="error">{{ confirmError() }}</p>
-                  }
-                  @if (confirmMsg()) {
-                    <p class="ok">{{ confirmMsg() }}</p>
-                  }
-                  <div>
-                    <button
-                      (click)="confirmar()"
-                      [disabled]="
-                        !seccionesCompletas() ||
-                        confirming() ||
-                        historia()!.status === 'confirmada'
-                      "
-                    >
-                      {{
-                        confirming()
-                          ? 'Guardando...'
-                          : historia()!.status === 'confirmada'
-                            ? '✅ Confirmada'
-                            : '✅ Guardar y Confirmar'
-                      }}
-                    </button>
-                    @if (historia()!.status === 'confirmada') {
-                      <span class="badge estructurada">historia confirmada</span>
-                    }
-                  </div>
-                </div>
-              </section>
-            } @else {
-              <section class="card center">
-                <p class="empty">Esta consulta aun no tiene historia clinica.</p>
-                @if (consulta()?.transcription) {
-                  <button (click)="generar()">🧠 Generar historia clínica</button>
-                }
-              </section>
-            }
-          }
-
-          <!-- TAB 3: FHIR editable -->
-          @if (tab() === 'fhir') {
-            @if (loadingHistoria()) {
-              <div class="card center"><div class="spinner"></div><p>Cargando...</p></div>
-            } @else if (historia()) {
-              <section class="card">
-                <div class="barra">
-                  <span class="etiqueta">Bundle FHIR R4 (editable)</span>
-                  <div>
-                    <button class="secundario" (click)="descargarJson()">⬇ Descargar .json</button>
-                    <button class="secundario" (click)="restaurar()">Restaurar</button>
-                    <button (click)="guardarFhir()" [disabled]="saving()">
-                      {{ saving() ? 'Guardando...' : '💾 Guardar' }}
-                    </button>
-                  </div>
-                </div>
-                @if (saveMsg()) {
-                  <p class="ok">{{ saveMsg() }}</p>
-                }
-                @if (fhirError()) {
-                  <p class="error">{{ fhirError() }}</p>
-                }
-                <textarea
-                  class="json"
-                  spellcheck="false"
-                  [value]="fhirText()"
-                  (input)="onFhirInput($event)"
-                ></textarea>
-
-                <!-- HU13: historial de ediciones FHIR -->
-                <details class="historial">
-                  <summary>🕘 Historial de cambios</summary>
-                  @if (auditLoading()) {
-                    <p class="empty">Cargando...</p>
-                  } @else if (auditEntries().length === 0) {
-                    <p class="empty">Sin ediciones registradas aun.</p>
-                  } @else {
-                    @for (entrada of auditEntries(); track entrada.id) {
-                      <div class="audit-entrada">
-                        <span class="etiqueta">
-                          {{ entrada.created_at | date: 'dd/MM/yyyy HH:mm' }}
-                          @if (entrada.user_id !== null) {
-                            · usuario #{{ entrada.user_id }}
+                      } @else {
+                        <div class="valor-fila">
+                          @if (campo.esLista) {
+                            @if (campo.items.length === 0) {
+                              <p>—</p>
+                            } @else if (campo.key === 'alergias') {
+                              <p>{{ campo.items.join(', ') }}</p>
+                            } @else {
+                              <ul>
+                                @for (item of campo.items; track item) {
+                                  <li>{{ item }}</li>
+                                }
+                              </ul>
+                            }
+                          } @else {
+                            <p [class.dx]="campo.key === 'diagnostico'">
+                              {{ campo.texto || '—' }}
+                            </p>
                           }
-                        </span>
-                        <ul>
-                          @for (ruta of rutasDiff(entrada.diff); track ruta) {
-                            <li>
-                              <code>{{ ruta }}</code>:
-                              {{ mostrarValor(entrada.diff[ruta].antes) }} →
-                              {{ mostrarValor(entrada.diff[ruta].despues) }}
-                            </li>
-                          }
-                        </ul>
-                      </div>
-                    }
+                          <button
+                            class="editar"
+                            (click)="iniciarEdicion(campo)"
+                            title="Editar campo"
+                            [attr.aria-label]="'Editar ' + campo.label"
+                          >
+                            <app-icon name="edit" [size]="17" />
+                          </button>
+                        </div>
+                      }
+                    </div>
                   }
-                </details>
-              </section>
-            } @else {
-              <section class="card center">
-                <p class="empty">Genera primero la historia clinica para ver su JSON FHIR.</p>
-              </section>
-            }
+                }
+              </div>
+
+              <!-- HU21 + HU20: validacion clinica y guardado definitivo -->
+              <div class="validacion">
+                <span class="etiqueta">
+                  <app-icon name="fact_check" [size]="15" />
+                  Validación clínica
+                </span>
+                <div class="checks">
+                  <label>
+                    <input
+                      type="checkbox"
+                      [checked]="secciones().anamnesis"
+                      (change)="toggleSeccion('anamnesis', $event)"
+                    />
+                    Anamnesis
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      [checked]="secciones().diagnostico"
+                      (change)="toggleSeccion('diagnostico', $event)"
+                    />
+                    Diagnóstico
+                  </label>
+                  <label>
+                    <input
+                      type="checkbox"
+                      [checked]="secciones().tratamiento"
+                      (change)="toggleSeccion('tratamiento', $event)"
+                    />
+                    Tratamiento
+                  </label>
+                </div>
+                @if (!seccionesCompletas()) {
+                  <p class="aviso aviso-icono">
+                    <app-icon name="warning" [size]="16" />
+                    Debe revisar todas las secciones antes de guardar
+                  </p>
+                }
+                @if (confirmError()) {
+                  <p class="error">{{ confirmError() }}</p>
+                }
+                @if (confirmMsg()) {
+                  <p class="ok">{{ confirmMsg() }}</p>
+                }
+                <div class="confirm-fila">
+                  <button
+                    (click)="confirmar()"
+                    [disabled]="
+                      !seccionesCompletas() ||
+                      confirming() ||
+                      historia()!.status === 'confirmada'
+                    "
+                  >
+                    <app-icon
+                      [name]="historia()!.status === 'confirmada' ? 'check_circle' : 'save'"
+                      [size]="18"
+                      [fill]="true"
+                    />
+                    {{
+                      confirming()
+                        ? 'Guardando...'
+                        : historia()!.status === 'confirmada'
+                          ? 'Confirmada'
+                          : 'Guardar y Confirmar'
+                    }}
+                  </button>
+                  @if (historia()!.status === 'confirmada') {
+                    <span class="badge estructurada">historia confirmada</span>
+                  }
+                </div>
+              </div>
+            </section>
+          } @else {
+            <section class="card center">
+              <p class="empty">Esta consulta aun no tiene historia clinica.</p>
+              @if (consulta()?.transcription) {
+                <button class="btn btn-ia" (click)="generar()">
+                  <app-icon name="neurology" [size]="20" />
+                  Generar historia clínica
+                </button>
+              }
+            </section>
           }
         }
-      </main>
+
+        <!-- TAB 3: FHIR editable -->
+        @if (tab() === 'fhir') {
+          @if (loadingHistoria()) {
+            <div class="card center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
+          } @else if (historia()) {
+            <section class="card">
+              <div class="barra">
+                <span class="etiqueta">Bundle FHIR R4 (editable)</span>
+                <div class="barra-acciones">
+                  <button class="btn-ghost" (click)="descargarJson()">
+                    <app-icon name="download" [size]="18" />
+                    Descargar .json
+                  </button>
+                  <button class="btn-ghost" (click)="restaurar()">
+                    <app-icon name="restart_alt" [size]="18" />
+                    Restaurar
+                  </button>
+                  <button (click)="guardarFhir()" [disabled]="saving()">
+                    <app-icon name="save" [size]="18" [fill]="true" />
+                    {{ saving() ? 'Guardando...' : 'Guardar' }}
+                  </button>
+                </div>
+              </div>
+              @if (saveMsg()) {
+                <p class="ok">{{ saveMsg() }}</p>
+              }
+              @if (fhirError()) {
+                <p class="error">{{ fhirError() }}</p>
+              }
+              <textarea
+                class="json"
+                spellcheck="false"
+                [value]="fhirText()"
+                (input)="onFhirInput($event)"
+              ></textarea>
+
+              <!-- HU13: historial de ediciones FHIR -->
+              <details class="historial">
+                <summary>
+                  <app-icon name="history" [size]="17" />
+                  Historial de cambios
+                </summary>
+                @if (auditLoading()) {
+                  <p class="empty">Cargando...</p>
+                } @else if (auditEntries().length === 0) {
+                  <p class="empty">Sin ediciones registradas aun.</p>
+                } @else {
+                  @for (entrada of auditEntries(); track entrada.id) {
+                    <div class="audit-entrada">
+                      <span class="etiqueta">
+                        {{ entrada.created_at | date: 'dd/MM/yyyy HH:mm' }}
+                        @if (entrada.user_id !== null) {
+                          · usuario #{{ entrada.user_id }}
+                        }
+                      </span>
+                      <ul>
+                        @for (ruta of rutasDiff(entrada.diff); track ruta) {
+                          <li>
+                            <code>{{ ruta }}</code>:
+                            {{ mostrarValor(entrada.diff[ruta].antes) }} →
+                            {{ mostrarValor(entrada.diff[ruta].despues) }}
+                          </li>
+                        }
+                      </ul>
+                    </div>
+                  }
+                }
+              </details>
+            </section>
+          } @else {
+            <section class="card center">
+              <p class="empty">Genera primero la historia clinica para ver su JSON FHIR.</p>
+            </section>
+          }
+        }
+      }
     </div>
   `,
   styles: [
     `
       .page {
-        font-family: system-ui, sans-serif;
-        min-height: 100vh;
-        background: #f4f6fb;
-      }
-      header {
-        display: flex;
-        justify-content: space-between;
-        align-items: center;
-        padding: 1rem 2rem;
-        background: #1a5fb4;
-        color: #fff;
-      }
-      h1 {
-        margin: 0;
-        font-size: 1.2rem;
-      }
-      nav {
-        display: flex;
-        gap: 1rem;
-      }
-      nav a {
-        color: #fff;
-        text-decoration: none;
-        font-size: 0.9rem;
-      }
-      main {
         max-width: 960px;
-        margin: 2rem auto;
-        padding: 0 1rem;
         display: flex;
         flex-direction: column;
-        gap: 1.25rem;
+        gap: var(--sp-4);
       }
-      .card {
-        background: #fff;
-        border-radius: 12px;
-        padding: 1.5rem 2rem;
-        box-shadow: 0 8px 30px rgba(0, 0, 0, 0.08);
-      }
+
+      /* ── Cabecera ─────────────────────────────────────────── */
       .cabecera {
         display: grid;
         grid-template-columns: repeat(auto-fit, minmax(150px, 1fr));
-        gap: 1rem;
+        gap: var(--sp-4);
+        align-items: center;
+      }
+      .cab-id {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+      }
+      .cab-icono {
+        display: grid;
+        place-items: center;
+        width: 46px;
+        height: 46px;
+        border-radius: var(--r-sm);
+        background: var(--primary-50);
+        color: var(--primary-700);
+        flex-shrink: 0;
+      }
+      .cab-num {
+        font-size: var(--fs-xl);
+        font-weight: 800;
+        margin: 0;
+        letter-spacing: -0.01em;
       }
       .etiqueta {
-        font-size: 0.72rem;
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-1);
+        font-size: var(--fs-xs);
         font-weight: 700;
         text-transform: uppercase;
         letter-spacing: 0.05em;
-        color: #1a5fb4;
+        color: var(--primary-700);
       }
       .cabecera p {
-        margin: 0.3rem 0 0;
+        margin: var(--sp-1) 0 0;
       }
-      .badge {
-        font-size: 0.75rem;
-        padding: 0.25rem 0.6rem;
-        border-radius: 999px;
-        background: #eee;
-        color: #444;
-      }
+
+      /* ── Estados ──────────────────────────────────────────── */
       .badge.transcrita {
-        background: #e3f2fd;
-        color: #0d47a1;
+        background: var(--primary-100);
+        color: var(--primary-800);
       }
       .badge.estructurada,
       .badge.estructurando {
-        background: #e8f5e9;
-        color: #1b5e20;
+        background: var(--success-100);
+        color: var(--success-700);
       }
-      .badge.procesando {
-        background: #fff3e0;
-        color: #e65100;
+      .badge.procesando,
+      .badge.pendiente {
+        background: var(--warning-100);
+        color: var(--warning-700);
       }
-      .link {
-        color: #1a5fb4;
-        text-decoration: none;
+      .badge.revision {
+        background: var(--accent-100);
+        color: var(--accent-600);
       }
+
+      /* ── Pestañas ─────────────────────────────────────────── */
       .tabs {
         display: flex;
-        gap: 0.5rem;
+        gap: var(--sp-2);
+        border-bottom: 2px solid var(--line);
+        overflow-x: auto;
+        padding-bottom: 2px;
       }
       .tabs button {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-2);
         padding: 0.6rem 1.1rem;
-        border: 1px solid #ccd;
-        background: #fff;
-        color: #334;
-        border-radius: 8px 8px 0 0;
+        border: 1px solid transparent;
+        border-bottom: none;
+        background: transparent;
+        color: var(--ink-500);
+        border-radius: var(--r-sm) var(--r-sm) 0 0;
         cursor: pointer;
-        font-size: 0.92rem;
+        font-size: var(--fs-md);
+        font-weight: 600;
+        white-space: nowrap;
+        margin-bottom: -2px;
+        transition:
+          color 0.15s var(--ease),
+          background 0.15s var(--ease);
+      }
+      .tabs button:hover {
+        color: var(--primary-700);
+        background: var(--primary-50);
       }
       .tabs button.active {
-        background: #1a5fb4;
-        border-color: #1a5fb4;
+        background: var(--primary-700);
+        border-color: var(--primary-700);
         color: #fff;
-        font-weight: 600;
       }
+      .tabs button.active:hover {
+        background: var(--primary-700);
+        color: #fff;
+      }
+
+      /* ── Entidades / leyenda ──────────────────────────────── */
       .legend {
         display: flex;
         flex-wrap: wrap;
-        gap: 0.5rem;
-        margin-bottom: 0.8rem;
+        gap: var(--sp-2);
+        margin-bottom: var(--sp-3);
       }
-      .chip {
-        font-size: 0.75rem;
-        padding: 0.2rem 0.6rem;
-        border-radius: 999px;
-        background: #eee;
-        color: #333;
+      .legend.bajas {
+        align-items: center;
+        margin-top: var(--sp-2);
+        margin-bottom: var(--sp-3);
       }
-      .chip.fhir {
-        background: #e3f2fd;
-        color: #0d47a1;
-        font-size: 0.8rem;
+      .legend.bajas .etiqueta {
+        color: var(--warning-700);
       }
+      .chip-baja {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-1);
+        background: var(--warning-100);
+        border: 1px solid #fde68a;
+        color: var(--warning-700);
+      }
+      .chip-baja .material-symbols-outlined {
+        font-size: 13px;
+      }
+      .ent-baja {
+        border-bottom: 2px dotted #d97706;
+      }
+
       .ent {
-        padding: 0.1rem 0.3rem;
+        padding: 0.1rem 0.35rem;
         border-radius: 4px;
         font-weight: 600;
       }
       .ent-symptom {
-        background: #ffe0b2;
-        color: #e65100;
+        background: #ffedd5;
+        color: #c2410c;
       }
       .ent-condition {
-        background: #ffcdd2;
-        color: #b71c1c;
+        background: #fee2e2;
+        color: #b91c1c;
       }
       .ent-medication {
-        background: #e1bee7;
-        color: #6a1b9a;
+        background: #f3e8ff;
+        color: #7e22ce;
       }
       .ent-allergy {
-        background: #ff8a80;
-        color: #7f0000;
+        background: #ffe4e6;
+        color: #be123c;
       }
       .ent-section {
-        background: #bbdefb;
-        color: #0d47a1;
+        background: #dbeafe;
+        color: #1d4ed8;
       }
       .ent-per,
       .ent-misc,
       .ent-loc {
-        background: #c8e6c9;
-        color: #1b5e20;
+        background: #dcfce7;
+        color: #15803d;
       }
+
       .transcript {
-        background: #f8f9fc;
-        border: 1px solid #dde;
-        border-radius: 8px;
-        padding: 1rem;
-        line-height: 1.8;
+        background: var(--surface-alt);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: var(--sp-4);
+        line-height: 1.9;
         white-space: pre-wrap;
         text-align: left;
+        margin: 0;
+        font-size: var(--fs-md);
       }
-      .fhir-chips {
-        display: flex;
-        flex-wrap: wrap;
-        gap: 0.5rem;
-        margin-bottom: 1rem;
-      }
-      .historia {
-        display: flex;
-        flex-direction: column;
-        gap: 0.9rem;
-        text-align: left;
-      }
-      .campo {
-        background: #f8f9fc;
-        border: 1px solid #dde;
-        border-radius: 8px;
-        padding: 0.7rem 0.9rem;
-      }
-      .campo p {
-        margin: 0.3rem 0 0;
-        line-height: 1.5;
-      }
-      .campo ul {
-        margin: 0.3rem 0 0;
-        padding-left: 1.2rem;
-      }
-      .campo p.dx {
-        font-weight: 700;
-        color: #b71c1c;
-        font-size: 1.05rem;
-      }
-      .campo.alergias {
-        background: #fff3e0;
-        border-color: #ffcc80;
-      }
-      .campo.alergias .etiqueta {
-        color: #e65100;
-      }
+
+      /* ── Barra de acciones ────────────────────────────────── */
       .barra {
         display: flex;
         justify-content: space-between;
         align-items: center;
-        margin-bottom: 0.8rem;
-        gap: 1rem;
+        margin-bottom: var(--sp-3);
+        gap: var(--sp-3);
         flex-wrap: wrap;
       }
-      .barra div {
+      .barra-acciones {
         display: flex;
-        gap: 0.6rem;
+        gap: var(--sp-2);
+        flex-wrap: wrap;
       }
-      .json {
-        width: 100%;
-        min-height: 420px;
-        font-family: ui-monospace, 'Cascadia Code', monospace;
-        font-size: 0.82rem;
-        line-height: 1.5;
-        padding: 0.9rem;
-        border: 1px solid #ccd;
-        border-radius: 8px;
-        background: #0d1117;
-        color: #c9d1d9;
-        resize: vertical;
-        tab-size: 2;
+      .fhir-chips {
+        display: flex;
+        flex-wrap: wrap;
+        gap: var(--sp-2);
+        margin-bottom: var(--sp-4);
       }
-      button {
-        padding: 0.6rem 1.1rem;
-        background: #1a5fb4;
-        color: #fff;
-        border: 0;
-        border-radius: 8px;
-        font-size: 0.95rem;
-        cursor: pointer;
+      .chip.fhir {
+        background: var(--primary-100);
+        color: var(--primary-800);
+        font-size: var(--fs-sm);
       }
-      button:disabled {
-        opacity: 0.6;
-      }
-      button.secundario {
-        background: #667;
-      }
-      .center {
-        text-align: center;
-        color: #667;
-      }
-      .spinner {
-        width: 40px;
-        height: 40px;
-        margin: 1rem auto;
-        border: 4px solid #dde;
-        border-top-color: #1a5fb4;
-        border-radius: 50%;
-        animation: spin 0.9s linear infinite;
-      }
-      @keyframes spin {
-        to {
-          transform: rotate(360deg);
-        }
-      }
-      .error {
-        color: #c0392b;
-        text-align: center;
-      }
-      .validacion {
-        border-top: 1px solid #e3e6ef;
-        margin-top: 1.25rem;
-        padding-top: 1rem;
+
+      /* ── Historia clinica ─────────────────────────────────── */
+      .historia {
         display: flex;
         flex-direction: column;
-        gap: 0.6rem;
+        gap: var(--sp-3);
+        text-align: left;
       }
-      .checks {
-        display: flex;
-        gap: 1.5rem;
-        flex-wrap: wrap;
+      .campo {
+        background: var(--surface-alt);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: var(--sp-3) var(--sp-4);
+        transition: border-color 0.15s var(--ease);
       }
-      .checks label {
-        display: flex;
-        align-items: center;
-        gap: 0.4rem;
-        font-size: 0.9rem;
-        cursor: pointer;
+      .campo:hover {
+        border-color: var(--primary-200);
       }
-      .aviso {
-        color: #e65100;
-        font-size: 0.9rem;
-        margin: 0;
+      .campo p {
+        margin: var(--sp-1) 0 0;
+        line-height: 1.6;
       }
-      .historial {
-        margin-top: 1.25rem;
-        border-top: 1px solid #e3e6ef;
-        padding-top: 0.75rem;
+      .campo ul {
+        margin: var(--sp-1) 0 0;
+        padding-left: 1.2rem;
       }
-      .historial summary {
-        cursor: pointer;
-        font-weight: 600;
-        font-size: 0.9rem;
+      .campo p.dx {
+        font-weight: 700;
+        color: var(--danger-700);
+        font-size: 1.05rem;
       }
-      .audit-entrada {
-        border-left: 3px solid #e3e6ef;
-        padding: 0.25rem 0 0.25rem 0.75rem;
-        margin: 0.75rem 0;
+      .campo.alergias {
+        background: var(--warning-100);
+        border-color: #fde68a;
       }
-      .audit-entrada ul {
-        margin: 0.3rem 0 0;
-        padding-left: 1.1rem;
-        font-size: 0.85rem;
-        color: #445;
-      }
-      .audit-entrada code {
-        background: #f4f6fb;
-        padding: 0 0.3rem;
-        border-radius: 4px;
-      }
-      .ok {
-        color: #2e7d32;
-        font-size: 0.9rem;
-      }
-      .empty {
-        color: #667;
-        text-align: center;
-        padding: 1.5rem 0;
+      .campo.alergias .etiqueta {
+        color: var(--warning-700);
       }
       .valor-fila {
         display: flex;
         justify-content: space-between;
         align-items: flex-start;
-        gap: 0.5rem;
+        gap: var(--sp-2);
       }
       .valor-fila p,
       .valor-fila ul {
@@ -691,64 +656,197 @@ interface CampoHistoria {
         flex: 1;
       }
       .editar {
-        border: none;
-        background: transparent;
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        padding: 0;
+        border: 1px solid var(--line);
+        background: var(--surface);
+        color: var(--ink-500);
+        border-radius: var(--r-sm);
         cursor: pointer;
-        font-size: 0.95rem;
+        flex-shrink: 0;
+        transition: all 0.15s var(--ease);
+      }
+      .editar:hover {
+        background: var(--primary-50);
+        border-color: var(--primary-500);
+        color: var(--primary-700);
       }
       .campo textarea {
         width: 100%;
         box-sizing: border-box;
-        border: 1px solid #ccd;
-        border-radius: 6px;
-        padding: 0.4rem;
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: var(--sp-2) var(--sp-3);
         font: inherit;
+        margin-top: var(--sp-2);
       }
       .edit-acciones {
         display: flex;
-        gap: 0.5rem;
-        margin-top: 0.4rem;
+        gap: var(--sp-2);
+        margin-top: var(--sp-2);
       }
       .edit-acciones button {
-        padding: 0.3rem 0.9rem;
-        border-radius: 6px;
-        border: 1px solid #1a5fb4;
-        background: #1a5fb4;
-        color: #fff;
-        cursor: pointer;
+        padding: 0.35rem 0.9rem;
+        border-radius: var(--r-sm);
       }
-      .edit-acciones .secundario {
-        background: #fff;
-        color: #1a5fb4;
+      .edit-acciones .btn-ghost {
+        background: var(--surface);
+        color: var(--primary-700);
+        border: 1px solid var(--primary-200);
       }
-      .aviso {
-        background: #fff8e1;
-        border: 1px solid #f0c36d;
-        border-left: 4px solid #e6a700;
-        border-radius: 6px;
-        padding: 0.5rem 0.75rem;
-        margin: 0.5rem 0;
-        font-size: 0.9rem;
-        color: #6b5200;
+
+      /* ── Validacion ───────────────────────────────────────── */
+      .validacion {
+        border-top: 1px solid var(--line);
+        margin-top: var(--sp-5);
+        padding-top: var(--sp-4);
+        display: flex;
+        flex-direction: column;
+        gap: var(--sp-3);
       }
-      .aviso ul {
-        margin: 0.35rem 0 0;
-        padding-left: 1.1rem;
+      .checks {
+        display: flex;
+        gap: var(--sp-5);
+        flex-wrap: wrap;
       }
-      .legend.bajas {
+      .checks label {
         display: flex;
         align-items: center;
+        gap: var(--sp-2);
+        font-size: var(--fs-md);
+        font-weight: 500;
+        cursor: pointer;
+        color: var(--ink-700);
+      }
+      .confirm-fila {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
         flex-wrap: wrap;
-        gap: 0.4rem;
-        margin-top: 0.5rem;
       }
-      .chip-baja {
-        background: #fff3cd;
-        border: 1px solid #f0c36d;
-        color: #6b5200;
+
+      /* ── Avisos ───────────────────────────────────────────── */
+      .aviso {
+        background: var(--warning-100);
+        border: 1px solid #fde68a;
+        border-left: 4px solid #d97706;
+        border-radius: var(--r-sm);
+        padding: 0.6rem 0.85rem;
+        margin: var(--sp-2) 0;
+        font-size: var(--fs-sm);
+        color: var(--warning-700);
       }
-      .ent-baja {
-        border-bottom: 2px dotted #e6a700;
+      .aviso-icono {
+        display: flex;
+        align-items: flex-start;
+        gap: var(--sp-2);
+      }
+      .aviso-icono .material-symbols-outlined {
+        margin-top: 2px;
+        flex-shrink: 0;
+      }
+      .aviso ul {
+        margin: var(--sp-1) 0 0;
+        padding-left: 1.1rem;
+      }
+      .ok {
+        color: var(--success-700);
+        font-size: var(--fs-sm);
+        font-weight: 500;
+      }
+      .error {
+        color: var(--danger-700);
+        font-size: var(--fs-sm);
+      }
+
+      /* ── JSON FHIR ────────────────────────────────────────── */
+      .json {
+        width: 100%;
+        min-height: 420px;
+        font-family: var(--font-mono);
+        font-size: var(--fs-sm);
+        line-height: 1.5;
+        padding: var(--sp-3) var(--sp-4);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        background: #0d1117;
+        color: #c9d1d9;
+        resize: vertical;
+        tab-size: 2;
+      }
+      .json:focus {
+        border-color: var(--primary-500);
+        box-shadow: 0 0 0 3px var(--primary-100);
+      }
+      .historial {
+        margin-top: var(--sp-5);
+        border-top: 1px solid var(--line);
+        padding-top: var(--sp-3);
+      }
+      .historial summary {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-2);
+        cursor: pointer;
+        font-weight: 600;
+        font-size: var(--fs-sm);
+        color: var(--ink-700);
+        list-style: none;
+      }
+      .historial summary::-webkit-details-marker {
+        display: none;
+      }
+      .audit-entrada {
+        border-left: 3px solid var(--primary-200);
+        padding: var(--sp-1) 0 var(--sp-1) var(--sp-3);
+        margin: var(--sp-3) 0;
+      }
+      .audit-entrada ul {
+        margin: var(--sp-1) 0 0;
+        padding-left: 1.1rem;
+        font-size: var(--fs-sm);
+        color: var(--ink-700);
+      }
+      .audit-entrada code {
+        background: var(--surface-alt);
+        border: 1px solid var(--line-soft);
+        padding: 0 0.3rem;
+        border-radius: 4px;
+        font-family: var(--font-mono);
+        font-size: var(--fs-xs);
+      }
+
+      /* ── Centrado / vacios ────────────────────────────────── */
+      .center {
+        text-align: center;
+        color: var(--ink-500);
+      }
+      .empty {
+        color: var(--ink-500);
+        text-align: center;
+        padding: var(--sp-5) 0;
+      }
+
+      /* ── Movil ────────────────────────────────────────────── */
+      @media (max-width: 640px) {
+        .barra-acciones .btn-ghost,
+        .barra-acciones .btn {
+          flex: 1;
+        }
+        .tabs button {
+          padding: 0.55rem 0.75rem;
+          font-size: var(--fs-sm);
+        }
+        .checks {
+          gap: var(--sp-4);
+        }
+        .json {
+          min-height: 280px;
+        }
       }
     `,
   ],
@@ -892,7 +990,7 @@ export class ConsultaDetalleComponent {
       escalar('diagnostico', 'Diagnóstico', c.diagnostico),
       escalar('tratamiento', 'Tratamiento', c.tratamiento),
       escalar('seguimiento', 'Seguimiento', c.seguimiento),
-      lista('alergias', '⚠ Alergias', c.alergias),
+      lista('alergias', 'Alergias', c.alergias),
     ];
   });
 
@@ -1143,11 +1241,11 @@ export class ConsultaDetalleComponent {
     try {
       const res = await this.consultas.backupPdf(this.consultaId);
       const link = res.file?.['webViewLink'];
-      this.pdfMsg.set(`✅ ${res.detail}${link ? ' — ' + link : ''}`);
+      this.pdfMsg.set(`${res.detail}${link ? ' — ' + link : ''}`);
     } catch (err: any) {
       const detail = err?.error?.detail;
       this.pdfMsg.set(
-        '☁️ ' + (typeof detail === 'string' ? detail : 'No se pudo subir a Google Drive')
+        typeof detail === 'string' ? detail : 'No se pudo subir a Google Drive'
       );
     } finally {
       this.pdfLoading.set(false);
