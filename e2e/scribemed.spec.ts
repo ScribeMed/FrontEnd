@@ -163,6 +163,15 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   );
 
   // ── 6b. HU21+HU20: validacion clinica y guardado definitivo ─────
+  // HU26: guardar como borrador (almacenamiento temporal) con datos minimos
+  await page.getByRole('button', { name: /Guardar como borrador/ }).click();
+  await expect(page.getByText('Borrador guardado correctamente')).toBeVisible();
+  const borradorOk = await page.evaluate(
+    (hid) => localStorage.getItem(`scribemed_borrador_${hid}`),
+    historiaId
+  );
+  expect(borradorOk).toBeTruthy(); // quedo almacenado temporalmente
+
   const btnConfirmar = page.getByRole('button', { name: /Guardar y Confirmar/ });
   await expect(btnConfirmar).toBeDisabled(); // secciones sin revisar
   await expect(
@@ -306,7 +315,38 @@ test('panel de administracion: metricas de IA y auditoria de accesos (HU24/HU29)
   await expect(
     page.getByText('No se encontraron registros de acceso para el periodo seleccionado')
   ).toBeVisible();
-  await expect(page.locator('table tbody tr')).toHaveCount(0); // tabla vacia
+  // tabla vacia (acotado a la auditoria; la gestion de usuarios tiene su tabla)
+  const tablaAud = page
+    .locator('section.card')
+    .filter({ hasText: 'Auditoría de accesos' });
+  await expect(tablaAud.locator('table tbody tr')).toHaveCount(0);
+
+  // ── HU25: politica de purga configurable + registro ─────────────
+  await expect(page.getByText('Configuración del sistema')).toBeVisible();
+  await page.locator('input[aria-label="Horas de permanencia"]').fill('48');
+  await page.getByRole('button', { name: 'Guardar política' }).click();
+  await expect(
+    page.getByText('Política de purga guardada correctamente')
+  ).toBeVisible();
+
+  // ── HU30: frecuencia de respaldo configurable ───────────────────
+  await page.locator('input[aria-label="Días entre respaldos"]').fill('3');
+  await page.getByRole('button', { name: 'Guardar frecuencia' }).click();
+  await expect(
+    page.getByText('Frecuencia de copia de seguridad guardada correctamente')
+  ).toBeVisible();
+
+  // ── HU23: creacion de usuario con rol valido ────────────────────
+  await expect(page.getByText('Gestión de usuarios')).toBeVisible();
+  const username = `e2e_${Date.now().toString(36)}`;
+  await page.locator('input[aria-label="Nombre de usuario"]').fill(username);
+  await page.locator('input[aria-label="Nombre completo"]').fill('Usuario E2E');
+  await page.locator('input[aria-label="Contraseña"]').fill('clave12345');
+  await page.getByRole('button', { name: 'Crear usuario' }).click();
+  await expect(page.getByText('Usuario creado correctamente')).toBeVisible();
+  await expect(
+    page.locator('table tbody tr').filter({ hasText: username })
+  ).toBeVisible();
 
   // ── Un medico no puede entrar al panel (adminGuard) ─────────────
   await page.getByRole('button', { name: 'Salir' }).click();

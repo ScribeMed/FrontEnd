@@ -5,6 +5,8 @@ import {
   AccessEntry,
   AdminService,
   Metricas,
+  SystemConfig,
+  Usuario,
 } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { IconComponent } from '../../shared/icon.component';
@@ -155,6 +157,134 @@ import { IconComponent } from '../../shared/icon.component';
                         <span class="badge" [class]="'badge ' + a.accion">{{ a.accion }}</span>
                       </td>
                       <td class="mono">{{ a.created_at | date: 'dd/MM/yy HH:mm:ss' }}</td>
+                    </tr>
+                  }
+                </tbody>
+              </table>
+            </div>
+          }
+        </section>
+
+        <!-- HU25/HU30: politica de purga y copia de seguridad -->
+        <section class="card lista">
+          <h2 class="lista-titulo">
+            <app-icon name="settings" [size]="20" />
+            Configuración del sistema
+          </h2>
+          @if (ultimoBackup() && !ultimoBackup()!.exito) {
+            <!-- HU30 esc. 2: fallo del respaldo -> alerta al administrador -->
+            <p class="aviso aviso-icono">
+              <app-icon name="warning" [size]="16" />
+              Última copia de seguridad falló: {{ ultimoBackup()!.detalle }}
+            </p>
+          }
+          <div class="filtros">
+            <span class="etiqueta">Permanencia máxima de archivos temporales (horas)</span>
+            <input
+              type="number"
+              min="1"
+              max="8760"
+              aria-label="Horas de permanencia"
+              [value]="purgaHoras()"
+              (input)="purgaHoras.set(+$any($event.target).value)"
+            />
+            <button class="btn" [disabled]="guardandoConfig()" (click)="guardarPurga()">
+              {{ guardandoConfig() ? 'Guardando...' : 'Guardar política' }}
+            </button>
+          </div>
+          <div class="filtros">
+            <span class="etiqueta">Frecuencia de copia de seguridad (días)</span>
+            <input
+              type="number"
+              min="1"
+              max="365"
+              aria-label="Días entre respaldos"
+              [value]="frecuenciaDias()"
+              (input)="frecuenciaDias.set(+$any($event.target).value)"
+            />
+            <button class="btn" [disabled]="guardandoConfig()" (click)="guardarFrecuencia()">
+              {{ guardandoConfig() ? 'Guardando...' : 'Guardar frecuencia' }}
+            </button>
+          </div>
+          @if (ultimoBackup()) {
+            <p class="muted">
+              Último respaldo: {{ ultimoBackup()!.creado_en | date: 'dd/MM/yy HH:mm' }}
+              — {{ ultimoBackup()!.exito ? 'exitoso' : 'con errores' }}
+            </p>
+          }
+          @if (configMsg()) {
+            <p class="ok">{{ configMsg() }}</p>
+          }
+          @if (configError()) {
+            <p class="error">{{ configError() }}</p>
+          }
+        </section>
+
+        <!-- HU23: gestion de usuarios (crear usuario + rol) -->
+        <section class="card lista">
+          <h2 class="lista-titulo">
+            <app-icon name="group" [size]="20" />
+            Gestión de usuarios
+          </h2>
+          <div class="filtros">
+            <input
+              placeholder="Usuario"
+              aria-label="Nombre de usuario"
+              [value]="nuevoUsername()"
+              (input)="nuevoUsername.set($any($event.target).value)"
+            />
+            <input
+              placeholder="Nombre completo"
+              aria-label="Nombre completo"
+              [value]="nuevoNombre()"
+              (input)="nuevoNombre.set($any($event.target).value)"
+            />
+            <input
+              type="password"
+              placeholder="Contraseña"
+              aria-label="Contraseña"
+              [value]="nuevoPassword()"
+              (input)="nuevoPassword.set($any($event.target).value)"
+            />
+            <select
+              aria-label="Rol"
+              [value]="nuevoRol()"
+              (change)="nuevoRol.set($any($event.target).value)"
+            >
+              <option value="medico">Médico</option>
+              <option value="admin">Administrador</option>
+            </select>
+            <button class="btn" [disabled]="creandoUsuario()" (click)="crearUsuario()">
+              {{ creandoUsuario() ? 'Creando...' : 'Crear usuario' }}
+            </button>
+          </div>
+          @if (usuarioMsg()) {
+            <p class="ok">{{ usuarioMsg() }}</p>
+          }
+          @if (usuarioError()) {
+            <p class="error">{{ usuarioError() }}</p>
+          }
+          @if (usuarios().length > 0) {
+            <div class="table-wrap">
+              <table>
+                <thead>
+                  <tr>
+                    <th>Usuario</th>
+                    <th>Nombre</th>
+                    <th>Rol</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  @for (u of usuarios(); track u.id) {
+                    <tr>
+                      <td>
+                        <span class="usuario">
+                          <span class="ini">{{ u.username.charAt(0) }}</span>
+                          <strong>{{ u.username }}</strong>
+                        </span>
+                      </td>
+                      <td>{{ u.full_name }}</td>
+                      <td><span class="badge" [class]="'badge ' + u.role">{{ u.role }}</span></td>
                     </tr>
                   }
                 </tbody>
@@ -332,6 +462,24 @@ export class AdminComponent {
   readonly rangoHasta = signal('');
   readonly rangoAplicado = signal(false);
 
+  // HU25/HU30: politica de purga y frecuencia de respaldo
+  readonly purgaHoras = signal(24);
+  readonly frecuenciaDias = signal(1);
+  readonly guardandoConfig = signal(false);
+  readonly configMsg = signal<string | null>(null);
+  readonly configError = signal<string | null>(null);
+  readonly ultimoBackup = signal<SystemConfig['backup_ultimo']>(null);
+
+  // HU23: gestion de usuarios
+  readonly usuarios = signal<Usuario[]>([]);
+  readonly nuevoUsername = signal('');
+  readonly nuevoNombre = signal('');
+  readonly nuevoPassword = signal('');
+  readonly nuevoRol = signal<'medico' | 'admin'>('medico');
+  readonly creandoUsuario = signal(false);
+  readonly usuarioMsg = signal<string | null>(null);
+  readonly usuarioError = signal<string | null>(null);
+
   /** HU29: sin historias/consultas en el periodo no se generan indicadores. */
   readonly sinDatos = computed(() => {
     const m = this.m();
@@ -382,18 +530,93 @@ export class AdminComponent {
     this.rangoAplicado.set(!!(this.rangoDesde() || this.rangoHasta()));
   }
 
+  /** HU25 esc. 1: guarda y aplica la politica de purga. */
+  guardarPurga(): void {
+    void this.guardarConfig({
+      purga_max_age_hours: this.purgaHoras(),
+    }, 'Política de purga guardada correctamente');
+  }
+
+  /** HU30: guarda la frecuencia del respaldo programado. */
+  guardarFrecuencia(): void {
+    void this.guardarConfig({
+      backup_frecuencia_dias: this.frecuenciaDias(),
+    }, 'Frecuencia de copia de seguridad guardada correctamente');
+  }
+
+  private async guardarConfig(
+    cambios: { purga_max_age_hours?: number; backup_frecuencia_dias?: number },
+    mensaje: string
+  ): Promise<void> {
+    this.guardandoConfig.set(true);
+    this.configMsg.set(null);
+    this.configError.set(null);
+    try {
+      const cfg = await this.adminService.updateConfig(cambios);
+      this.aplicarConfig(cfg);
+      this.configMsg.set(mensaje);
+    } catch (err: any) {
+      this.configError.set(
+        err?.error?.detail ?? 'No se pudo guardar la configuración'
+      );
+    } finally {
+      this.guardandoConfig.set(false);
+    }
+  }
+
+  /** HU23 esc. 1: crea un usuario con rol valido. */
+  async crearUsuario(): Promise<void> {
+    this.usuarioMsg.set(null);
+    this.usuarioError.set(null);
+    if (!this.nuevoUsername() || !this.nuevoNombre() || !this.nuevoPassword()) {
+      this.usuarioError.set('Complete los datos obligatorios del usuario');
+      return;
+    }
+    this.creandoUsuario.set(true);
+    try {
+      await this.adminService.crearUsuario({
+        username: this.nuevoUsername(),
+        full_name: this.nuevoNombre(),
+        password: this.nuevoPassword(),
+        role: this.nuevoRol(),
+      });
+      this.usuarioMsg.set('Usuario creado correctamente');
+      this.nuevoUsername.set('');
+      this.nuevoNombre.set('');
+      this.nuevoPassword.set('');
+      this.nuevoRol.set('medico');
+      this.usuarios.set(await this.adminService.usuarios());
+    } catch (err: any) {
+      this.usuarioError.set(
+        err?.error?.detail ?? 'No se pudo crear el usuario'
+      );
+    } finally {
+      this.creandoUsuario.set(false);
+    }
+  }
+
+  private aplicarConfig(cfg: SystemConfig): void {
+    this.purgaHoras.set(cfg.purga_max_age_hours);
+    this.frecuenciaDias.set(cfg.backup_frecuencia_dias);
+    this.ultimoBackup.set(cfg.backup_ultimo);
+  }
+
   etiquetas(): [string, number][] {
     return Object.entries(this.m()?.entidades.por_etiqueta ?? {});
   }
 
   private async load(): Promise<void> {
     try {
-      const [metricas, accesos] = await Promise.all([
+      const [metricas, accesos, cfg, usuarios] = await Promise.all([
         this.adminService.metricas(),
         this.adminService.accessLog(),
+        this.adminService.config(),
+        this.adminService.usuarios(),
       ]);
       this.m.set(metricas);
       this.accesos.set(accesos);
+      this.aplicarConfig(cfg);
+      this.usuarios.set(usuarios);
     } catch (err: any) {
       this.error.set(
         err?.error?.detail ?? 'No se pudo cargar el panel de administración'

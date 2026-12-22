@@ -318,10 +318,21 @@ interface CampoHistoria {
                           : 'Guardar y Confirmar'
                     }}
                   </button>
+                  <!-- HU26: guardado temporal sin confirmar -->
+                  <button class="btn-ghost" (click)="guardarBorrador()">
+                    <app-icon name="draft" [size]="18" />
+                    Guardar como borrador
+                  </button>
                   @if (historia()!.status === 'confirmada') {
                     <span class="badge estructurada">historia confirmada</span>
                   }
                 </div>
+                @if (borradorMsg()) {
+                  <p class="ok">{{ borradorMsg() }}</p>
+                }
+                @if (borradorError()) {
+                  <p class="error">{{ borradorError() }}</p>
+                }
               </div>
             </section>
           } @else {
@@ -908,6 +919,10 @@ export class ConsultaDetalleComponent {
   readonly confirmMsg = signal<string | null>(null);
   readonly confirmError = signal<string | null>(null);
 
+  // HU26: guardado temporal de la historia
+  readonly borradorMsg = signal<string | null>(null);
+  readonly borradorError = signal<string | null>(null);
+
   // HU13: historial de ediciones FHIR
   readonly auditEntries = signal<AuditEntry[]>([]);
   readonly auditLoading = signal(false);
@@ -1170,6 +1185,38 @@ export class ConsultaDetalleComponent {
       this.editError.set(err?.error?.detail ?? 'Error al guardar el campo');
     } finally {
       this.editSaving.set(false);
+    }
+  }
+
+  /** HU26: guarda la historia como borrador (almacenamiento temporal). */
+  guardarBorrador(): void {
+    const h = this.historia();
+    const c = this.consulta();
+    this.borradorMsg.set(null);
+    this.borradorError.set(null);
+    // Esc. 2: sin datos del paciente o motivo de consulta no se guarda
+    if (!c || !h?.contenido?.motivo_consulta?.trim()) {
+      this.borradorError.set(
+        'Debe completar los datos mínimos para guardar el borrador'
+      );
+      return;
+    }
+    try {
+      localStorage.setItem(
+        `scribemed_borrador_${h.historia_id}`,
+        JSON.stringify({
+          historia_id: h.historia_id,
+          consulta_id: h.consulta_id,
+          contenido: h.contenido,
+          guardado_en: new Date().toISOString(),
+        })
+      );
+      // Esc. 1: literal exacto del criterio de aceptacion
+      this.borradorMsg.set('Borrador guardado correctamente');
+    } catch {
+      this.borradorError.set(
+        'Debe completar los datos mínimos para guardar el borrador'
+      );
     }
   }
 
