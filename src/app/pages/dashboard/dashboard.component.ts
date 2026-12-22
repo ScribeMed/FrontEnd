@@ -31,6 +31,23 @@ import { IconComponent } from '../../shared/icon.component';
         </p>
       }
 
+      <!-- HU27: registro pendiente de sincronizacion (EP-03) -->
+      @if (pendientes().length > 0) {
+        <div class="aviso aviso-icono aviso-sinc">
+          <app-icon name="sync" [size]="18" [fill]="true" />
+          <span>Registro pendiente de sincronización</span>
+          <button class="btn btn-ia" [disabled]="syncing()" (click)="sincronizar()">
+            {{ syncing() ? 'Sincronizando...' : 'Sincronizar' }}
+          </button>
+        </div>
+      }
+      @if (syncMsg()) {
+        <p class="ok">{{ syncMsg() }}</p>
+      }
+      @if (syncError()) {
+        <p class="error">{{ syncError() }}</p>
+      }
+
       <section class="acciones">
         <a class="card accion principal" routerLink="/grabacion">
           <span class="icono"><app-icon name="mic" [size]="30" [fill]="true" /></span>
@@ -286,10 +303,24 @@ export class DashboardComponent {
   /** HU23: motivo visible cuando el guard redirige desde /admin. */
   readonly avisoPermiso = signal<string | null>(null);
 
+  // HU27: registros guardados sin red que esperan sincronizacion (EP-03)
+  readonly pendientes = signal<
+    {
+      historia_id: number;
+      consulta_id: number;
+      secciones_revisadas: Record<string, boolean>;
+      guardado_en: string;
+    }[]
+  >([]);
+  readonly syncing = signal(false);
+  readonly syncMsg = signal<string | null>(null);
+  readonly syncError = signal<string | null>(null);
+
   private readonly pacientes = signal<Map<number, Patient>>(new Map());
 
   constructor() {
     void this.load();
+    this.cargarPendientes();
     // HU23: el guard redirige a aqui con ?aviso=permisos; se muestra el
     // literal de la tesis y se limpia la URL.
     this.route.queryParamMap.subscribe((params) => {
@@ -300,6 +331,57 @@ export class DashboardComponent {
         void this.router.navigate(['/dashboard'], { replaceUrl: true });
       }
     });
+  }
+
+  /** HU27: lee los pendientes locales (claves scribemed_pendiente_*). */
+  private cargarPendientes(): void {
+    const items: {
+      historia_id: number;
+      consulta_id: number;
+      secciones_revisadas: Record<string, boolean>;
+      guardado_en: string;
+    }[] = [];
+    try {
+      for (let i = 0; i < localStorage.length; i++) {
+        const key = localStorage.key(i);
+        if (!key || !key.startsWith('scribemed_pendiente_')) continue;
+        const raw = localStorage.getItem(key);
+        if (!raw) continue;
+        items.push(JSON.parse(raw));
+      }
+    } catch {
+      // localStorage inaccesible: no bloquea el panel
+    }
+    this.pendientes.set(items);
+  }
+
+  /** HU27: reenvia los pendientes a la base de datos. */
+  async sincronizar(): Promise<void> {
+    this.syncing.set(true);
+    this.syncError.set(null);
+    this.syncMsg.set(null);
+    let fallos = 0;
+    for (const p of [...this.pendientes()]) {
+      try {
+        await this.consultaService.confirmarHistoria(
+          p.historia_id,
+          p.secciones_revisadas
+        );
+        localStorage.removeItem(`scribemed_pendiente_${p.historia_id}`);
+      } catch {
+        fallos++;
+      }
+    }
+    this.cargarPendientes();
+    this.syncing.set(false);
+    if (fallos > 0) {
+      this.syncError.set(
+        'No fue posible sincronizar el registro pendiente, intente más tarde'
+      );
+    } else {
+      // misma operacion que HU12: se confirmo la historia en el servidor
+      this.syncMsg.set('Historia clínica guardada con éxito');
+    }
   }
 
   nombrePaciente(patientId: number): string {

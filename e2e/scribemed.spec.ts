@@ -175,15 +175,24 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   );
   expect(pendiente).toBeTruthy();
 
-  // con red restaurada, el reintento confirmar y limpia el pendiente
-  await page.unroute('**/historias/*/confirmar');
-  await btnConfirmar.click();
+  // HU27 (EP-03): al volver a entrar, el panel avisa y permite sincronizar
+  await page.unroute('**/historias/*/confirmar'); // red restaurada
+  await page.goto('/dashboard');
+  await expect(
+    page.getByText('Registro pendiente de sincronización')
+  ).toBeVisible();
+  await page.getByRole('button', { name: 'Sincronizar' }).click();
   await expect(page.getByText('Historia clínica guardada con éxito')).toBeVisible();
   const limpio = await page.evaluate(
     (id) => localStorage.getItem(`scribemed_pendiente_${id}`),
     historiaId
   );
   expect(limpio).toBeNull();
+  await expect(page.getByText('Registro pendiente de sincronización')).toHaveCount(0);
+
+  // la historia quedo confirmada en el servidor (vista de detalle)
+  await page.goto(`/consultas/${consulta.id}`);
+  await page.getByRole('button', { name: /Historia clínica/ }).click();
   await expect(page.getByText('historia confirmada')).toBeVisible();
 
   // ── 7. Pestaña JSON FHIR ────────────────────────────────────────
@@ -350,6 +359,8 @@ test('paciente existente admite una segunda consulta y el panel agrupa por pacie
 
   // ── Dashboard: las consultas quedan agrupadas por paciente ──────
   await page.goto('/dashboard');
+  // HU27 escenario 2: sin registros pendientes no se muestra la alerta
+  await expect(page.getByText('Registro pendiente de sincronización')).toHaveCount(0);
   const grupo = page.locator('tr.grupo', { hasText: `Cita, Segunda ${marca}` });
   await expect(grupo).toBeVisible();
   await expect(grupo).toContainText('2 consultas');

@@ -472,6 +472,17 @@ tbody tr:last-child td {
   margin-top: 2px;
   flex-shrink: 0;
 }
+/* HU27: aviso con boton de sincronizacion alineado a la derecha */
+.aviso-sinc {
+  align-items: center;
+}
+.aviso-sinc span {
+  flex: 1;
+}
+.aviso-sinc .btn {
+  margin-left: auto;
+  flex-shrink: 0;
+}
 .center {
   text-align: center;
 }
