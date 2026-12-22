@@ -307,6 +307,11 @@ interface CampoHistoria {
           } @else {
             <section class="card center">
               <p class="empty">Esta consulta aun no tiene historia clinica.</p>
+              @if (genError()) {
+                <p class="error alert-error">
+                  <app-icon name="error" [size]="16" /> {{ genError() }}
+                </p>
+              }
               @if (consulta()?.transcription) {
                 <button class="btn btn-ia" (click)="generar()">
                   <app-icon name="neurology" [size]="20" />
@@ -865,6 +870,8 @@ export class ConsultaDetalleComponent {
   readonly loadingHistoria = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  /** HU08/HU19: error de generacion (no sustituye la pagina; conserva el boton de reintento). */
+  readonly genError = signal<string | null>(null);
   readonly saveMsg = signal<string | null>(null);
   readonly fhirError = signal<string | null>(null);
   readonly fhirText = signal('');
@@ -1047,6 +1054,7 @@ export class ConsultaDetalleComponent {
   async generar(): Promise<void> {
     this.loadingHistoria.set(true);
     this.error.set(null);
+    this.genError.set(null);
     try {
       const h = await this.consultas.generateHistoria(this.consultaId);
       this.historia.set(h);
@@ -1056,7 +1064,10 @@ export class ConsultaDetalleComponent {
       this.tab.set('historia');
       await this.load();
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'Error al generar la historia');
+      // HU08: el literal de timeout (504) llega del backend; se muestra
+      // junto al boton "Generar historia clinica" para poder reintentar.
+      const detail = err?.error?.detail ?? 'Error al generar la historia';
+      this.genError.set(typeof detail === 'string' ? detail : JSON.stringify(detail));
     } finally {
       this.loadingHistoria.set(false);
     }

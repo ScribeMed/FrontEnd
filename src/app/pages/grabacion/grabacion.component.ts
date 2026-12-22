@@ -12,7 +12,8 @@ type Step =
   | 'procesando'
   | 'resultado'
   | 'generando'
-  | 'historia';
+  | 'historia'
+  | 'error';
 
 const PASOS = [
   { label: 'Paciente', icon: 'person' },
@@ -270,6 +271,28 @@ const PASOS = [
         </section>
       }
 
+      <!-- PASO 7: Error en el procesamiento (HU08/HU18) -->
+      @if (step() === 'error') {
+        <section class="card center">
+          <h2>
+            <app-icon name="error" [size]="22" />
+            Error en el procesamiento
+          </h2>
+          <p class="error alert-error">{{ error() }}</p>
+          <div class="controls">
+            <button class="btn btn-ia" (click)="generateHistoria()">
+              <app-icon name="refresh" [size]="18" />
+              Reintentar
+            </button>
+            <button class="btn btn-ghost" (click)="step.set('resultado')">
+              <app-icon name="description" [size]="18" />
+              Ver transcripción
+            </button>
+            <button class="btn btn-ghost" (click)="reset()">Nueva consulta</button>
+          </div>
+        </section>
+      }
+
       <!-- PASO 6: Historia clinica + FHIR -->
       @if (step() === 'historia' && historia()) {
         <section class="card">
@@ -367,7 +390,7 @@ const PASOS = [
         </section>
       }
 
-      @if (error()) {
+      @if (error() && step() !== 'error') {
         <p class="error alert-error">
           <app-icon name="error" [size]="16" /> {{ error() }}
         </p>
@@ -1013,7 +1036,8 @@ export class GrabacionComponent {
       this.error.set(
         typeof detail === 'string' ? detail : JSON.stringify(detail)
       );
-      this.step.set('resultado');
+      // HU08/HU18: estado "Error en el procesamiento" con opcion de reintentar
+      this.step.set('error');
     } finally {
       this.generating.set(false);
     }
