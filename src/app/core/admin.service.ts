@@ -44,11 +44,16 @@ export class AdminService {
   private readonly http = inject(HttpClient);
   private readonly auth = inject(AuthService);
 
-  /** HU29: metricas de IA (entidades, ediciones, tiempos). */
-  async metricas(): Promise<Metricas> {
+  /** HU29: metricas de IA (entidades, ediciones, tiempos).
+   *  Opcional: periodo desde/hasta (YYYY-MM-DD) para el boton "Consultar". */
+  async metricas(desde?: string, hasta?: string): Promise<Metricas> {
+    const params: Record<string, string> = {};
+    if (desde) params['desde'] = desde;
+    if (hasta) params['hasta'] = hasta;
     return firstValueFrom(
       this.http.get<Metricas>(`${environment.apiUrl}/admin/metricas`, {
         headers: this.auth.authHeaders(),
+        params,
       })
     );
   }

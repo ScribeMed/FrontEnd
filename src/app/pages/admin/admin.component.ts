@@ -1,4 +1,4 @@
-import { Component, inject, signal } from '@angular/core';
+import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
@@ -29,6 +29,33 @@ import { IconComponent } from '../../shared/icon.component';
       } @else if (error()) {
         <div class="card"><p class="error">{{ error() }}</p></div>
       } @else if (m()) {
+        <!-- HU29: periodo de analisis (seleccionar periodo + Consultar) -->
+        <section class="card filtros">
+          <span class="etiqueta">Periodo de análisis</span>
+          <input
+            type="date"
+            aria-label="Desde"
+            [value]="periodoDesde()"
+            (input)="periodoDesde.set($any($event.target).value)"
+          />
+          <span class="muted">a</span>
+          <input
+            type="date"
+            aria-label="Hasta"
+            [value]="periodoHasta()"
+            (input)="periodoHasta.set($any($event.target).value)"
+          />
+          <button class="btn" [disabled]="consultando()" (click)="consultarPeriodo()">
+            {{ consultando() ? 'Consultando...' : 'Consultar' }}
+          </button>
+        </section>
+
+        @if (sinDatos()) {
+          <!-- HU29: literal del criterio; no se generan indicadores -->
+          <div class="card center">
+            <p class="muted">No existen datos suficientes para generar métricas</p>
+          </div>
+        } @else {
         <!-- HU29: panel de métricas de IA -->
         <section class="grid">
           <div class="card metrica">
@@ -71,6 +98,7 @@ import { IconComponent } from '../../shared/icon.component';
             </ul>
           </div>
         </section>
+        }
 
         <!-- HU24: auditoria de accesos -->
         <section class="card lista">
@@ -79,8 +107,31 @@ import { IconComponent } from '../../shared/icon.component';
             Auditoría de accesos
             <span class="muted">(usuario / fecha / acción)</span>
           </h2>
-          @if (accesos().length === 0) {
-            <p class="muted">Sin accesos registrados todavía.</p>
+          <!-- HU24: rango de fechas + Buscar -->
+          <div class="filtros filtros-aud">
+            <span class="etiqueta">Rango de fechas</span>
+            <input
+              type="date"
+              aria-label="Fecha inicial"
+              [value]="rangoDesde()"
+              (input)="rangoDesde.set($any($event.target).value)"
+            />
+            <span class="muted">a</span>
+            <input
+              type="date"
+              aria-label="Fecha final"
+              [value]="rangoHasta()"
+              (input)="rangoHasta.set($any($event.target).value)"
+            />
+            <button class="btn" (click)="buscarAccesos()">Buscar</button>
+          </div>
+          @if (accesosVisibles().length === 0) {
+            @if (rangoAplicado()) {
+              <!-- HU24: literal del criterio cuando el rango no tiene registros -->
+              <p class="muted">No se encontraron registros de acceso para el periodo seleccionado</p>
+            } @else {
+              <p class="muted">Sin accesos registrados todavía.</p>
+            }
           } @else {
             <div class="table-wrap">
               <table>
@@ -92,7 +143,7 @@ import { IconComponent } from '../../shared/icon.component';
                   </tr>
                 </thead>
                 <tbody>
-                  @for (a of accesos(); track a.id) {
+                  @for (a of accesosVisibles(); track a.id) {
                     <tr>
                       <td>
                         <span class="usuario">
@@ -169,6 +220,25 @@ import { IconComponent } from '../../shared/icon.component';
         gap: var(--sp-2);
         margin: 0 0 var(--sp-4);
         font-size: var(--fs-lg);
+      }
+
+      /* HU24/HU29: controles de periodo (fechas + boton) */
+      .filtros {
+        display: flex;
+        align-items: center;
+        gap: var(--sp-3);
+        flex-wrap: wrap;
+        padding: var(--sp-3) var(--sp-4);
+      }
+      .filtros .etiqueta {
+        font-size: var(--fs-sm);
+        font-weight: 600;
+        color: var(--ink-500);
+      }
+      .filtros-aud {
+        padding: 0 0 var(--sp-3);
+        border-bottom: 1px solid var(--border, #e5e7eb);
+        margin-bottom: var(--sp-3);
       }
       .lista-titulo .material-symbols-outlined {
         color: var(--primary-600);
@@ -251,8 +321,65 @@ export class AdminComponent {
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
 
+  // HU29: periodo de analisis del panel de metricas
+  readonly periodoDesde = signal('');
+  readonly periodoHasta = signal('');
+  readonly consultando = signal(false);
+  readonly periodoAplicado = signal(false);
+
+  // HU24: rango de fechas de la auditoria de accesos
+  readonly rangoDesde = signal('');
+  readonly rangoHasta = signal('');
+  readonly rangoAplicado = signal(false);
+
+  /** HU29: sin historias/consultas en el periodo no se generan indicadores. */
+  readonly sinDatos = computed(() => {
+    const m = this.m();
+    if (!m || !this.periodoAplicado()) return false;
+    return m.volumen.consultas === 0 && m.volumen.historias === 0;
+  });
+
+  /** HU24: accesos filtrados por el rango seleccionado. */
+  readonly accesosVisibles = computed(() => {
+    const lista = this.accesos();
+    if (!this.rangoAplicado()) return lista;
+    const d = this.rangoDesde();
+    const h = this.rangoHasta();
+    return lista.filter((a) => {
+      const fecha = a.created_at.slice(0, 10);
+      return (!d || fecha >= d) && (!h || fecha <= h);
+    });
+  });
+
   constructor() {
     void this.load();
+  }
+
+  /** HU29: reconsulta las metricas con el periodo elegido. */
+  async consultarPeriodo(): Promise<void> {
+    this.consultando.set(true);
+    this.error.set(null);
+    try {
+      const m = await this.adminService.metricas(
+        this.periodoDesde() || undefined,
+        this.periodoHasta() || undefined
+      );
+      this.m.set(m);
+      this.periodoAplicado.set(
+        !!(this.periodoDesde() || this.periodoHasta())
+      );
+    } catch (err: any) {
+      this.error.set(
+        err?.error?.detail ?? 'No se pudo cargar el panel de administración'
+      );
+    } finally {
+      this.consultando.set(false);
+    }
+  }
+
+  /** HU24: aplica el rango de fechas a la tabla de accesos. */
+  buscarAccesos(): void {
+    this.rangoAplicado.set(!!(this.rangoDesde() || this.rangoHasta()));
   }
 
   etiquetas(): [string, number][] {

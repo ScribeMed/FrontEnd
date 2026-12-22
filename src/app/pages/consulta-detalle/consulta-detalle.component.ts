@@ -32,7 +32,17 @@ interface CampoHistoria {
       @if (loading()) {
         <div class="card center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
       } @else if (error()) {
-        <div class="card"><p class="error">{{ error() }}</p></div>
+        <!-- HU04: falla de carga -> icono de error + reintento -->
+        <div class="card center">
+          <app-icon name="error" [size]="32" />
+          <p class="error">{{ error() }}</p>
+          <div class="controls">
+            <button class="btn btn-ia" (click)="reintentarCarga()">
+              <app-icon name="refresh" [size]="18" />
+              Reintentar carga de transcripción
+            </button>
+          </div>
+        </div>
       } @else {
         <!-- Cabecera -->
         <section class="card cabecera">
@@ -1335,5 +1345,12 @@ export class ConsultaDetalleComponent {
     } finally {
       this.loading.set(false);
     }
+  }
+
+  /** HU04: reintenta la carga de la transcripcion desde el servidor. */
+  reintentarCarga(): void {
+    this.loading.set(true);
+    this.error.set(null);
+    void this.load();
   }
 }

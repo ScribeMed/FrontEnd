@@ -36,6 +36,13 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   await page.locator('input[formcontrolname="consent"]').check();
   await expect(btnInicio).toBeEnabled(); // marcado → habilitado (HU17)
 
+  // ── 1c. HU16: sin datos obligatorios no avanza y avisa ───────────
+  await page.locator('input[formcontrolname="first_name"]').fill('');
+  await btnInicio.click();
+  await expect(
+    page.getByText('Complete los datos obligatorios del paciente')
+  ).toBeVisible();
+
   // ── 2. Login via API para obtener token ─────────────────────────
   const login = await request.post(`${API}/auth/login`, {
     form: { username, password },
@@ -83,7 +90,12 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   expect(trasncrita.transcription.toLowerCase()).toContain('dolor de cabeza');
 
   // ── 5. Ver transcripcion + entidades en la UI ───────────────────
+  // HU04: falla al recuperar la transcripcion -> icono de error + reintento
+  await page.route('**/api/v1/consultas/*', (route) => route.abort());
   await page.goto(`/consultas/${consulta.id}`);
+  await expect(page.getByText('Reintentar carga de transcripción')).toBeVisible();
+  await page.unroute('**/api/v1/consultas/*');
+  await page.getByRole('button', { name: /Reintentar carga de transcripción/ }).click();
   await expect(page.getByText('transcrita')).toBeVisible();
   await expect(page.locator('.transcript')).toContainText('dolor de cabeza');
   await expect(page.locator('.ent').first()).toBeVisible(); // resaltado NER
@@ -278,6 +290,24 @@ test('panel de administracion: metricas de IA y auditoria de accesos (HU24/HU29)
   await expect(primeraFila).toContainText('admin');
   await expect(page.locator('.badge.login').first()).toBeVisible();
 
+  // ── HU29: periodo sin datos -> literal y sin indicadores ────────
+  await page.locator('input[aria-label="Desde"]').fill('2000-01-01');
+  await page.locator('input[aria-label="Hasta"]').fill('2000-01-02');
+  await page.getByRole('button', { name: 'Consultar' }).click();
+  await expect(
+    page.getByText('No existen datos suficientes para generar métricas')
+  ).toBeVisible();
+  await expect(page.getByText('Entidades IA')).toHaveCount(0); // sin indicadores
+
+  // ── HU24: rango de fechas sin registros -> literal ──────────────
+  await page.locator('input[aria-label="Fecha inicial"]').fill('2000-01-01');
+  await page.locator('input[aria-label="Fecha final"]').fill('2000-01-02');
+  await page.getByRole('button', { name: 'Buscar' }).click();
+  await expect(
+    page.getByText('No se encontraron registros de acceso para el periodo seleccionado')
+  ).toBeVisible();
+  await expect(page.locator('table tbody tr')).toHaveCount(0); // tabla vacia
+
   // ── Un medico no puede entrar al panel (adminGuard) ─────────────
   await page.getByRole('button', { name: 'Salir' }).click();
   await page.waitForURL('**/login');
@@ -289,6 +319,10 @@ test('panel de administracion: metricas de IA y auditoria de accesos (HU24/HU29)
 
   await page.goto('/admin');
   await page.waitForURL('**/dashboard'); // el guard redirige
+  // HU23: en vez de un redirect silencioso se muestra el motivo
+  await expect(
+    page.getByText('No cuenta con permisos para realizar esta acción')
+  ).toBeVisible();
 });
 
 test('lista de pacientes con buscador en vivo', async ({ page, request }) => {

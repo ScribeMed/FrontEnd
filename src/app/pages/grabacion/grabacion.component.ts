@@ -128,12 +128,7 @@ const PASOS = [
             <div class="acciones-form">
               <button
                 type="submit"
-                [disabled]="
-                  busy() ||
-                  (pacienteExistente()
-                    ? patientForm.controls.consent.invalid
-                    : patientForm.invalid)
-                "
+                [disabled]="busy() || patientForm.controls.consent.invalid"
               >
                 <app-icon name="mic" [size]="18" />
                 Iniciar grabación
@@ -250,6 +245,15 @@ const PASOS = [
             <p class="transcript" [innerHTML]="highlightedHtml()"></p>
           } @else {
             <p class="error">No se obtuvo transcripción.</p>
+            @if (audioBlob()) {
+              <!-- HU19: reintento de la etapa fallida conservando lo previo -->
+              <div class="controls">
+                <button class="btn btn-ia" (click)="reintentarTranscripcion()">
+                  <app-icon name="refresh" [size]="18" />
+                  Reintentar
+                </button>
+              </div>
+            }
           }
           <div class="controls">
             <button
@@ -811,6 +815,11 @@ export class GrabacionComponent {
   readonly busy = signal(false);
   readonly error = signal<string | null>(null);
   readonly transcription = signal<string | null>(null);
+  /** HU19: audio capturado, conservado para reintentar la transcripcion. */
+  readonly audioBlob = signal<Blob | null>(null);
+  /** HU19: intentos consecutivos fallidos de cada etapa. */
+  private intentosTranscripcion = 0;
+  private intentosGeneracion = 0;
   readonly entities = signal<Entity[]>([]);
   readonly generating = signal(false);
   readonly historia = signal<HistoriaGenerada | null>(null);
@@ -927,6 +936,9 @@ export class GrabacionComponent {
     if (this.pacienteExistente()) {
       if (this.patientForm.controls.consent.invalid) return;
     } else if (this.patientForm.invalid) {
+      // HU16: literal exacto del criterio de aceptacion de la tesis
+      // (el consentimiento ya tiene su propio aviso HU17)
+      this.error.set('Complete los datos obligatorios del paciente');
       return;
     }
     this.busy.set(true);
@@ -1024,6 +1036,20 @@ export class GrabacionComponent {
   async finishRecording(): Promise<void> {
     const audioBlob = await this.audio.stop();
     if (!this.consultaId) return;
+    // HU19: se conserva el audio para poder reintentar la etapa fallida
+    this.audioBlob.set(audioBlob);
+    await this.subirTranscripcion();
+  }
+
+  /** HU19: reejecuta la etapa fallida conservando la informacion previa. */
+  reintentarTranscripcion(): void {
+    if (!this.consultaId || !this.audioBlob()) return;
+    void this.subirTranscripcion();
+  }
+
+  private async subirTranscripcion(): Promise<void> {
+    const audioBlob = this.audioBlob();
+    if (!this.consultaId || !audioBlob) return;
 
     this.step.set('procesando');
     this.error.set(null);
@@ -1037,9 +1063,16 @@ export class GrabacionComponent {
       } catch {
         this.entities.set([]); // el NER es opcional: no bloquea el flujo
       }
+      this.intentosTranscripcion = 0;
       this.step.set('resultado');
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'Error al transcribir el audio');
+      this.intentosTranscripcion++;
+      // HU19: 2o fallo -> literal del criterio; se conserva lo disponible
+      this.error.set(
+        this.intentosTranscripcion >= 2
+          ? 'No fue posible completar el procesamiento, intente nuevamente más tarde'
+          : (err?.error?.detail ?? 'Error al transcribir el audio')
+      );
       this.step.set('resultado');
     }
   }
@@ -1053,12 +1086,19 @@ export class GrabacionComponent {
     try {
       const result = await this.consultas.generateHistoria(this.consultaId);
       this.historia.set(result);
+      this.intentosGeneracion = 0;
       this.step.set('historia');
     } catch (err: any) {
       const detail =
         err?.error?.detail ?? 'Error al generar la historia clinica';
+      this.intentosGeneracion++;
+      // HU19: 2o fallo consecutivo -> literal del criterio de la tesis
       this.error.set(
-        typeof detail === 'string' ? detail : JSON.stringify(detail)
+        this.intentosGeneracion >= 2
+          ? 'No fue posible completar el procesamiento, intente nuevamente más tarde'
+          : typeof detail === 'string'
+            ? detail
+            : JSON.stringify(detail)
       );
       // HU08/HU18: estado "Error en el procesamiento" con opcion de reintentar
       this.step.set('error');
@@ -1070,6 +1110,9 @@ export class GrabacionComponent {
   reset(): void {
     this.audio.reset();
     this.transcription.set(null);
+    this.audioBlob.set(null);
+    this.intentosTranscripcion = 0;
+    this.intentosGeneracion = 0;
     this.entities.set([]);
     this.historia.set(null);
     this.consultaId = null;
