@@ -107,6 +107,9 @@ interface CampoHistoria {
                     </span>
                   }
                 </div>
+              } @else {
+                <!-- HU06: literal del criterio; el flujo continua igual -->
+                <p class="muted">0 entidades detectadas</p>
               }
               @if (entidadesBajas().length > 0) {
                 <div class="legend bajas">
@@ -121,6 +124,13 @@ interface CampoHistoria {
                     </span>
                   }
                 </div>
+              }
+              @if (!resaltadoOk()) {
+                <!-- HU07: posiciones invalidas -> texto plano + aviso -->
+                <p class="aviso aviso-icono">
+                  <app-icon name="warning" [size]="18" [fill]="true" />
+                  Resaltado no disponible temporalmente
+                </p>
               }
               <p class="transcript" [innerHTML]="highlightedHtml()"></p>
             } @else {
@@ -140,7 +150,7 @@ interface CampoHistoria {
                 <div class="barra-acciones">
                   <button class="btn-ghost" (click)="descargarPdf()" [disabled]="pdfLoading()">
                     <app-icon name="picture_as_pdf" [size]="18" />
-                    {{ pdfLoading() ? 'Generando...' : 'Descargar PDF' }}
+                    {{ pdfLoading() ? 'Generando...' : 'Exportar a PDF' }}
                   </button>
                   <button class="btn-ghost" (click)="backupDrive()" [disabled]="pdfLoading()">
                     <app-icon name="cloud_upload" [size]="18" />
@@ -333,7 +343,7 @@ interface CampoHistoria {
                 <div class="barra-acciones">
                   <button class="btn-ghost" (click)="descargarJson()">
                     <app-icon name="download" [size]="18" />
-                    Descargar .json
+                    Exportar JSON/FHIR
                   </button>
                   <button class="btn-ghost" (click)="restaurar()">
                     <app-icon name="restart_alt" [size]="18" />
@@ -911,8 +921,22 @@ export class ConsultaDetalleComponent {
     return [...counts.entries()].map(([label, v]) => ({ label, ...v }));
   });
 
+  /** HU07: si alguna posicion es invalida o solapada, no hay resaltado fiable. */
+  readonly resaltadoOk = computed(() => {
+    const text = this.consulta()?.transcription ?? '';
+    const ents = [...this.entities()].sort((a, b) => a.start - b.start);
+    let pos = 0;
+    for (const e of ents) {
+      if (e.start < pos || e.end > text.length || e.end <= e.start) return false;
+      pos = e.end;
+    }
+    return true;
+  });
+
   readonly highlightedHtml = computed(() => {
     const text = this.consulta()?.transcription ?? '';
+    // HU07: con posiciones invalidas se muestra texto plano (sin resaltar)
+    if (!this.resaltadoOk()) return this.escapar(text);
     const ents = [...this.entities()].sort((a, b) => a.start - b.start);
     let html = '';
     let pos = 0;
@@ -1155,7 +1179,8 @@ export class ConsultaDetalleComponent {
       });
       // HU12: si habia un pendiente local de esta historia, se sincronizo
       localStorage.removeItem(`scribemed_pendiente_${h.historia_id}`);
-      this.confirmMsg.set('Historia clínica confirmada y guardada');
+      // HU12: literal exacto del criterio de aceptacion de la tesis
+      this.confirmMsg.set('Historia clínica guardada con éxito');
     } catch (err: any) {
       // HU12: sin conexion, guarda localmente para sincronizar despues
       if (err?.status === 0) {
@@ -1236,10 +1261,11 @@ export class ConsultaDetalleComponent {
       await this.consultas.downloadPdf(this.consultaId);
       this.pdfMsg.set('PDF descargado correctamente.');
     } catch (err: any) {
+      // HU15: literal exacto del criterio de aceptacion de la tesis
       this.pdfMsg.set(
-        'Error al generar el PDF: ' +
-          (err?.error?.detail ?? err?.message ?? 'desconocido')
+        'Ha ocurrido un error al intentar generar el archivo PDF, contacte al soporte técnico'
       );
+      console.error('Error al generar el PDF:', err);
     } finally {
       this.pdfLoading.set(false);
     }

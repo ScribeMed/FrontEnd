@@ -252,7 +252,8 @@ export class LoginComponent {
       await this.auth.login(username, password);
       this.router.navigate(['/dashboard']);
     } catch {
-      this.error.set('Usuario o contraseña incorrectos');
+      // HU01: literal exacto del criterio de aceptacion de la tesis
+      this.error.set('Credenciales inválidas, intente nuevamente');
     } finally {
       this.loading.set(false);
     }

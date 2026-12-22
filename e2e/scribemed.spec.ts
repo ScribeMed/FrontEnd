@@ -178,7 +178,7 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   // con red restaurada, el reintento confirmar y limpia el pendiente
   await page.unroute('**/historias/*/confirmar');
   await btnConfirmar.click();
-  await expect(page.getByText('Historia clínica confirmada y guardada')).toBeVisible();
+  await expect(page.getByText('Historia clínica guardada con éxito')).toBeVisible();
   const limpio = await page.evaluate(
     (id) => localStorage.getItem(`scribemed_pendiente_${id}`),
     historiaId
@@ -204,7 +204,7 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
 
   // HU28: descarga del Bundle FHIR como .json
   const dlPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: /Descargar .json/ }).click();
+  await page.getByRole('button', { name: /Exportar JSON\/FHIR/ }).click();
   const dl = await dlPromise;
   expect(dl.suggestedFilename()).toContain('_fhir.json');
   const jsonPath = path.join(process.env['TEMP'] ?? '.', `e2e_${Date.now()}.json`);
@@ -216,7 +216,7 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   // ── 8. Descargar PDF ────────────────────────────────────────────
   await page.getByRole('button', { name: /Historia clínica/ }).click();
   const downloadPromise = page.waitForEvent('download');
-  await page.getByRole('button', { name: /Descargar PDF/ }).click();
+  await page.getByRole('button', { name: /Exportar a PDF/ }).click();
   const download = await downloadPromise;
   const ruta = path.join(process.env['TEMP'] ?? '.', `e2e_${Date.now()}.pdf`);
   await download.saveAs(ruta);

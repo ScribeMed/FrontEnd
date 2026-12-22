@@ -10,5 +10,11 @@ export const adminGuard: CanMatchFn = () => {
   if (auth.isLoggedIn() && auth.user()?.role === 'admin') {
     return true;
   }
-  return router.createUrlTree(['/dashboard']);
+  // HU23: en vez de un redirect silencioso, el panel muestra el motivo
+  // ("No cuenta con permisos para realizar esta acción").
+  router.navigate(['/dashboard'], {
+    queryParams: { aviso: 'permisos' },
+    replaceUrl: true,
+  });
+  return false;
 };

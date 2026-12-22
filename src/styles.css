@@ -452,6 +452,26 @@ tbody tr:last-child td {
   color: var(--danger-700);
   font-size: var(--fs-sm);
 }
+/* Avisos globales (HU07 resaltado, HU23 permisos) */
+.aviso {
+  background: var(--warning-100);
+  border: 1px solid #fde68a;
+  border-left: 4px solid #d97706;
+  border-radius: var(--r-sm);
+  padding: 0.6rem 0.85rem;
+  margin: var(--sp-2) 0;
+  font-size: var(--fs-sm);
+  color: var(--warning-700);
+}
+.aviso-icono {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--sp-2);
+}
+.aviso-icono .material-symbols-outlined {
+  margin-top: 2px;
+  flex-shrink: 0;
+}
 .center {
   text-align: center;
 }

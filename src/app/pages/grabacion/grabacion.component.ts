@@ -236,6 +236,16 @@ const PASOS = [
                   </span>
                 }
               </div>
+            } @else {
+              <!-- HU06: literal del criterio; el flujo continua igual -->
+              <p class="muted">0 entidades detectadas</p>
+            }
+            @if (!resaltadoOk()) {
+              <!-- HU07: posiciones invalidas -> texto plano + aviso -->
+              <p class="aviso aviso-icono">
+                <app-icon name="warning" [size]="18" [fill]="true" />
+                Resaltado no disponible temporalmente
+              </p>
             }
             <p class="transcript" [innerHTML]="highlightedHtml()"></p>
           } @else {
@@ -860,9 +870,23 @@ export class GrabacionComponent {
     return [...counts.entries()].map(([label, v]) => ({ label, ...v }));
   });
 
+  /** HU07: si alguna posicion es invalida o solapada, no hay resaltado fiable. */
+  readonly resaltadoOk = computed(() => {
+    const text = this.transcription() ?? '';
+    const ents = [...this.entities()].sort((a, b) => a.start - b.start);
+    let pos = 0;
+    for (const e of ents) {
+      if (e.start < pos || e.end > text.length || e.end <= e.start) return false;
+      pos = e.end;
+    }
+    return true;
+  });
+
   /** Transcripcion con entidades resaltadas (HTML escapado). */
   readonly highlightedHtml = computed(() => {
     const text = this.transcription() ?? '';
+    // HU07: con posiciones invalidas se muestra texto plano (sin resaltar)
+    if (!this.resaltadoOk()) return this.escapeHtml(text);
     const ents = [...this.entities()].sort((a, b) => a.start - b.start);
     let html = '';
     let pos = 0;

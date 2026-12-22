@@ -1,6 +1,6 @@
 import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
-import { RouterLink } from '@angular/router';
+import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { Consulta, ConsultaService } from '../../core/consulta.service';
 import { PacienteService, Patient } from '../../core/paciente.service';
@@ -23,6 +23,13 @@ import { IconComponent } from '../../shared/icon.component';
           <app-icon name="mic" [size]="18" /> Nueva consulta
         </a>
       </div>
+
+      @if (avisoPermiso()) {
+        <p class="aviso aviso-icono">
+          <app-icon name="lock" [size]="18" [fill]="true" />
+          {{ avisoPermiso() }}
+        </p>
+      }
 
       <section class="acciones">
         <a class="card accion principal" routerLink="/grabacion">
@@ -270,15 +277,29 @@ export class DashboardComponent {
   readonly auth = inject(AuthService);
   private readonly consultaService = inject(ConsultaService);
   private readonly pacienteService = inject(PacienteService);
+  private readonly route = inject(ActivatedRoute);
+  private readonly router = inject(Router);
 
   readonly consultas = signal<Consulta[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+  /** HU23: motivo visible cuando el guard redirige desde /admin. */
+  readonly avisoPermiso = signal<string | null>(null);
 
   private readonly pacientes = signal<Map<number, Patient>>(new Map());
 
   constructor() {
     void this.load();
+    // HU23: el guard redirige a aqui con ?aviso=permisos; se muestra el
+    // literal de la tesis y se limpia la URL.
+    this.route.queryParamMap.subscribe((params) => {
+      if (params.get('aviso') === 'permisos') {
+        this.avisoPermiso.set(
+          'No cuenta con permisos para realizar esta acción'
+        );
+        void this.router.navigate(['/dashboard'], { replaceUrl: true });
+      }
+    });
   }
 
   nombrePaciente(patientId: number): string {
