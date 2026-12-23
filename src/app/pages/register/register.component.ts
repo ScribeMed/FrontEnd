@@ -1,8 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
+﻿import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { IconComponent } from '../../shared/icon.component';
+import { mensajeDeError } from '../../shared/errores';
 
 @Component({
   selector: 'app-register',
@@ -269,7 +270,7 @@ export class RegisterComponent {
       await this.auth.register(username, fullName, password, role);
       this.router.navigate(['/dashboard']);
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'No se pudo crear la cuenta');
+      this.error.set(mensajeDeError(err, 'No se pudo crear la cuenta'));
     } finally {
       this.loading.set(false);
     }

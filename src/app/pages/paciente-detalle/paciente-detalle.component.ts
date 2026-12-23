@@ -1,8 +1,9 @@
-import { Component, inject, signal } from '@angular/core';
+﻿import { Component, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PacienteService, Patient, PatientConsulta } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
+import { mensajeDeError } from '../../shared/errores';
 
 @Component({
   selector: 'app-paciente-detalle',
@@ -262,7 +263,7 @@ export class PacienteDetalleComponent {
       this.patient.set(patient);
       this.consultas.set(consultas);
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'No se pudo cargar el paciente');
+      this.error.set(mensajeDeError(err, 'No se pudo cargar el paciente'));
     } finally {
       this.loading.set(false);
     }

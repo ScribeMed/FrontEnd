@@ -1,10 +1,16 @@
-import { Component, computed, inject, signal } from '@angular/core';
+﻿import { Component, computed, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
 import { ActivatedRoute, Router } from '@angular/router';
 import { AudioService, RecordingState } from '../../core/audio.service';
 import { ConsultaService, Entity, HistoriaGenerada } from '../../core/consulta.service';
 import { PacienteService, Patient } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
+import { mensajeDeError } from '../../shared/errores';
+import {
+  contarEntidades,
+  highlightedHtml as resaltarTranscripcion,
+  resaltadoOk as posicionesValidas,
+} from '../../shared/resaltado';
 
 type Step =
   | 'paciente'
@@ -869,55 +875,17 @@ export class GrabacionComponent {
   });
 
   /** Conteo de entidades por tipo para la leyenda. */
-  readonly legend = computed(() => {
-    const counts = new Map<string, { name: string; count: number }>();
-    for (const e of this.entities()) {
-      const current = counts.get(e.label) ?? { name: e.label_name, count: 0 };
-      current.count++;
-      counts.set(e.label, current);
-    }
-    return [...counts.entries()].map(([label, v]) => ({ label, ...v }));
-  });
+  readonly legend = computed(() => contarEntidades(this.entities()));
 
   /** HU07: si alguna posicion es invalida o solapada, no hay resaltado fiable. */
-  readonly resaltadoOk = computed(() => {
-    const text = this.transcription() ?? '';
-    const ents = [...this.entities()].sort((a, b) => a.start - b.start);
-    let pos = 0;
-    for (const e of ents) {
-      if (e.start < pos || e.end > text.length || e.end <= e.start) return false;
-      pos = e.end;
-    }
-    return true;
-  });
+  readonly resaltadoOk = computed(() =>
+    posicionesValidas(this.transcription() ?? '', this.entities())
+  );
 
   /** Transcripcion con entidades resaltadas (HTML escapado). */
-  readonly highlightedHtml = computed(() => {
-    const text = this.transcription() ?? '';
-    // HU07: con posiciones invalidas se muestra texto plano (sin resaltar)
-    if (!this.resaltadoOk()) return this.escapeHtml(text);
-    const ents = [...this.entities()].sort((a, b) => a.start - b.start);
-    let html = '';
-    let pos = 0;
-    for (const e of ents) {
-      if (e.start < pos || e.end > text.length) continue; // solapados o invalidos
-      html += this.escapeHtml(text.slice(pos, e.start));
-      html += `<span class="ent ent-${e.label.toLowerCase()}">${this.escapeHtml(
-        text.slice(e.start, e.end)
-      )}</span>`;
-      pos = e.end;
-    }
-    html += this.escapeHtml(text.slice(pos));
-    return html;
-  });
-
-  private escapeHtml(value: string): string {
-    return value
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
-  }
+  readonly highlightedHtml = computed(() =>
+    resaltarTranscripcion(this.transcription() ?? '', this.entities())
+  );
 
   private consultaId: number | null = null;
 
@@ -972,7 +940,7 @@ export class GrabacionComponent {
       await this.audio.start();
       this.step.set('grabacion');
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'No se pudo iniciar la consulta');
+      this.error.set(mensajeDeError(err, 'No se pudo iniciar la consulta'));
     } finally {
       this.busy.set(false);
     }
@@ -996,7 +964,7 @@ export class GrabacionComponent {
         );
       }
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'No se pudo buscar el paciente');
+      this.error.set(mensajeDeError(err, 'No se pudo buscar el paciente'));
     } finally {
       this.busy.set(false);
     }
@@ -1071,7 +1039,7 @@ export class GrabacionComponent {
       this.error.set(
         this.intentosTranscripcion >= 2
           ? 'No fue posible completar el procesamiento, intente nuevamente más tarde'
-          : (err?.error?.detail ?? 'Error al transcribir el audio')
+          : (mensajeDeError(err, 'Error al transcribir el audio'))
       );
       this.step.set('resultado');
     }
@@ -1089,8 +1057,7 @@ export class GrabacionComponent {
       this.intentosGeneracion = 0;
       this.step.set('historia');
     } catch (err: any) {
-      const detail =
-        err?.error?.detail ?? 'Error al generar la historia clinica';
+      const detail = mensajeDeError(err, 'Error al generar la historia clinica');
       this.intentosGeneracion++;
       // HU19: 2o fallo consecutivo -> literal del criterio de la tesis
       this.error.set(

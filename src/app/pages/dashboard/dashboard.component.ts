@@ -1,10 +1,11 @@
-import { Component, computed, inject, signal } from '@angular/core';
+﻿import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, Router, RouterLink } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { Consulta, ConsultaService } from '../../core/consulta.service';
 import { PacienteService, Patient } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
+import { mensajeDeError } from '../../shared/errores';
 
 @Component({
   selector: 'app-dashboard',
@@ -418,7 +419,7 @@ export class DashboardComponent {
       const consultas = await this.consultaService.list();
       this.consultas.set(consultas.slice(0, 8));
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'No se pudo cargar el panel');
+      this.error.set(mensajeDeError(err, 'No se pudo cargar el panel'));
     } finally {
       this.loading.set(false);
     }

@@ -1,8 +1,9 @@
-import { Component, computed, inject, signal } from '@angular/core';
+﻿import { Component, computed, inject, signal } from '@angular/core';
 import { RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PacienteService, Patient } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
+import { mensajeDeError } from '../../shared/errores';
 
 @Component({
   selector: 'app-pacientes',
@@ -198,7 +199,7 @@ export class PacientesComponent {
     try {
       this.all.set(await this.pacientes.list());
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'No se pudo cargar la lista de pacientes');
+      this.error.set(mensajeDeError(err, 'No se pudo cargar la lista de pacientes'));
     } finally {
       this.loading.set(false);
     }

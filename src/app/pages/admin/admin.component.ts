@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+﻿import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { RouterLink } from '@angular/router';
 import {
@@ -10,6 +10,7 @@ import {
 } from '../../core/admin.service';
 import { AuthService } from '../../core/auth.service';
 import { IconComponent } from '../../shared/icon.component';
+import { mensajeDeError } from '../../shared/errores';
 
 @Component({
   selector: 'app-admin',
@@ -518,7 +519,7 @@ export class AdminComponent {
       );
     } catch (err: any) {
       this.error.set(
-        err?.error?.detail ?? 'No se pudo cargar el panel de administración'
+        mensajeDeError(err, 'No se pudo cargar el panel de administración')
       );
     } finally {
       this.consultando.set(false);
@@ -557,7 +558,7 @@ export class AdminComponent {
       this.configMsg.set(mensaje);
     } catch (err: any) {
       this.configError.set(
-        err?.error?.detail ?? 'No se pudo guardar la configuración'
+        mensajeDeError(err, 'No se pudo guardar la configuración')
       );
     } finally {
       this.guardandoConfig.set(false);
@@ -588,7 +589,7 @@ export class AdminComponent {
       this.usuarios.set(await this.adminService.usuarios());
     } catch (err: any) {
       this.usuarioError.set(
-        err?.error?.detail ?? 'No se pudo crear el usuario'
+        mensajeDeError(err, 'No se pudo crear el usuario')
       );
     } finally {
       this.creandoUsuario.set(false);
@@ -619,7 +620,7 @@ export class AdminComponent {
       this.usuarios.set(usuarios);
     } catch (err: any) {
       this.error.set(
-        err?.error?.detail ?? 'No se pudo cargar el panel de administración'
+        mensajeDeError(err, 'No se pudo cargar el panel de administración')
       );
     } finally {
       this.loading.set(false);

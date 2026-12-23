@@ -1,4 +1,4 @@
-import { Component, computed, inject, signal } from '@angular/core';
+﻿import { Component, computed, inject, signal } from '@angular/core';
 import { DatePipe } from '@angular/common';
 import { ActivatedRoute, RouterLink } from '@angular/router';
 import {
@@ -10,6 +10,12 @@ import {
   HistoriaGenerada,
 } from '../../core/consulta.service';
 import { IconComponent } from '../../shared/icon.component';
+import { mensajeDeError } from '../../shared/errores';
+import {
+  contarEntidades,
+  highlightedHtml as resaltarTranscripcion,
+  resaltadoOk as posicionesValidas,
+} from '../../shared/resaltado';
 
 type Tab = 'transcripcion' | 'historia' | 'fhir';
 
@@ -936,47 +942,21 @@ export class ConsultaDetalleComponent {
 
   private fhirOriginal = '';
 
-  readonly legend = computed(() => {
-    const counts = new Map<string, { name: string; count: number }>();
-    for (const e of this.entities()) {
-      const current = counts.get(e.label) ?? { name: e.label_name, count: 0 };
-      current.count++;
-      counts.set(e.label, current);
-    }
-    return [...counts.entries()].map(([label, v]) => ({ label, ...v }));
-  });
+  readonly legend = computed(() => contarEntidades(this.entities()));
 
   /** HU07: si alguna posicion es invalida o solapada, no hay resaltado fiable. */
-  readonly resaltadoOk = computed(() => {
-    const text = this.consulta()?.transcription ?? '';
-    const ents = [...this.entities()].sort((a, b) => a.start - b.start);
-    let pos = 0;
-    for (const e of ents) {
-      if (e.start < pos || e.end > text.length || e.end <= e.start) return false;
-      pos = e.end;
-    }
-    return true;
-  });
+  readonly resaltadoOk = computed(() =>
+    posicionesValidas(this.consulta()?.transcription ?? '', this.entities())
+  );
 
-  readonly highlightedHtml = computed(() => {
-    const text = this.consulta()?.transcription ?? '';
-    // HU07: con posiciones invalidas se muestra texto plano (sin resaltar)
-    if (!this.resaltadoOk()) return this.escapar(text);
-    const ents = [...this.entities()].sort((a, b) => a.start - b.start);
-    let html = '';
-    let pos = 0;
-    for (const e of ents) {
-      if (e.start < pos || e.end > text.length) continue;
-      html += this.escapar(text.slice(pos, e.start));
-      const baja = e.confianza === 'baja' ? ' ent-baja' : '';
-      html += `<span class="ent ent-${e.label.toLowerCase()}${baja}">${this.escapar(
-        text.slice(e.start, e.end)
-      )}</span>`;
-      pos = e.end;
-    }
-    html += this.escapar(text.slice(pos));
-    return html;
-  });
+  readonly highlightedHtml = computed(() =>
+    // marcarBaja: senal HU22, clase ent-baja en entidades de confianza baja
+    resaltarTranscripcion(
+      this.consulta()?.transcription ?? '',
+      this.entities(),
+      true
+    )
+  );
 
   /** HU22 senal 1: confianza ASR por debajo del umbral (-1.0). */
   readonly bajaConfianzaAsr = computed(() => {
@@ -1115,7 +1095,7 @@ export class ConsultaDetalleComponent {
     } catch (err: any) {
       // HU08: el literal de timeout (504) llega del backend; se muestra
       // junto al boton "Generar historia clinica" para poder reintentar.
-      const detail = err?.error?.detail ?? 'Error al generar la historia';
+      const detail = mensajeDeError(err, 'Error al generar la historia');
       this.genError.set(typeof detail === 'string' ? detail : JSON.stringify(detail));
     } finally {
       this.loadingHistoria.set(false);
@@ -1182,7 +1162,7 @@ export class ConsultaDetalleComponent {
       this.editMsg.set(`Campo "${campo.label}" actualizado`);
       void this.cargarAudit();
     } catch (err: any) {
-      this.editError.set(err?.error?.detail ?? 'Error al guardar el campo');
+      this.editError.set(mensajeDeError(err, 'Error al guardar el campo'));
     } finally {
       this.editSaving.set(false);
     }
@@ -1259,7 +1239,7 @@ export class ConsultaDetalleComponent {
         );
       } else {
         this.confirmError.set(
-          err?.error?.detail ?? 'No fue posible confirmar la historia'
+          mensajeDeError(err, 'No fue posible confirmar la historia')
         );
       }
     } finally {
@@ -1364,18 +1344,10 @@ export class ConsultaDetalleComponent {
       this.fhirOriginal = this.fhirText();
       this.saveMsg.set('Guardado. Estado de la historia: revision');
     } catch (err: any) {
-      this.fhirError.set(err?.error?.detail ?? 'No se pudo guardar');
+      this.fhirError.set(mensajeDeError(err, 'No se pudo guardar'));
     } finally {
       this.saving.set(false);
     }
-  }
-
-  private escapar(value: string): string {
-    return value
-      .replace(/&/g, '&amp;')
-      .replace(/</g, '&lt;')
-      .replace(/>/g, '&gt;')
-      .replace(/"/g, '&quot;');
   }
 
   private async load(): Promise<void> {
@@ -1388,7 +1360,7 @@ export class ConsultaDetalleComponent {
         this.entities.set([]);
       }
     } catch (err: any) {
-      this.error.set(err?.error?.detail ?? 'No se pudo cargar la consulta');
+      this.error.set(mensajeDeError(err, 'No se pudo cargar la consulta'));
     } finally {
       this.loading.set(false);
     }
