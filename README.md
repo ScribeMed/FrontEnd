@@ -26,16 +26,15 @@ npx playwright test       # E2E (5 pruebas; requiere API + ng serve)
 ```
 FrontEnd/src/app/
 ├── core/                    # Servicios transversales
-│   ├── auth.service.ts      # Login/register JWT + storage
+│   ├── auth.service.ts      # Login JWT + storage (el registro lo hace el admin)
 │   ├── auth.guard.ts        # Guard de sesion (authGuard)
 │   ├── admin.guard.ts       # Guard de rol admin (adminGuard)
 │   ├── admin.service.ts     # Metricas, auditoria, config y usuarios (HU23/24/25/29/30)
 │   ├── audio.service.ts     # Captura de audio del microfono
 │   ├── consulta.service.ts  # Consultas, transcripcion, historia, FHIR, PDF
-│   └── paciente.service.ts  # Pacientes y sus consultas
+│   └── paciente.service.ts  # CRUD de pacientes (lista, detalle, alta) y sus consultas
 ├── pages/
 │   ├── login/               # Inicio de sesion (HU01)
-│   ├── register/            # Registro con rol
 │   ├── dashboard/           # Panel del medico + aviso de sincronizacion (HU27)
 │   ├── grabacion/           # Paciente -> captura -> transcripcion -> historia (HU08/16/19)
 │   ├── pacientes/           # Lista con buscador en vivo
@@ -53,8 +52,7 @@ FrontEnd/src/app/
 
 | Ruta | Componente | Acceso |
 |------|-----------|--------|
-| `/login` | LoginComponent | Público |
-| `/register` | RegisterComponent | Público |
+| `/login` | LoginComponent | Público (los usuarios los crea el administrador) |
 | `/dashboard` | DashboardComponent | Requiere sesión (authGuard) |
 | `/grabacion` | GrabacionComponent | Requiere sesión |
 | `/pacientes` | PacientesComponent | Requiere sesión |

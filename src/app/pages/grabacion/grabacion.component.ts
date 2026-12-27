@@ -136,8 +136,8 @@ const PASOS = [
                 type="submit"
                 [disabled]="busy() || patientForm.controls.consent.invalid"
               >
-                <app-icon name="mic" [size]="18" />
-                Iniciar grabación
+                <app-icon name="arrow_forward" [size]="18" />
+                Continuar
               </button>
               @if (pacienteExistente()) {
                 <button
@@ -180,9 +180,9 @@ const PASOS = [
           </p>
           <div class="controls">
             @if (audio.state() === 'idle') {
-              <button class="btn btn-record" (click)="audio.start()">
+              <button class="btn btn-record" (click)="iniciarAudio()">
                 <app-icon name="play_arrow" [size]="20" [fill]="true" />
-                Iniciar
+                Iniciar grabación
               </button>
             }
             @if (audio.state() === 'recording') {
@@ -916,7 +916,7 @@ export class GrabacionComponent {
       if (!patient) {
         const data = this.patientForm.getRawValue();
         try {
-          patient = await this.consultas.createPatient({
+          patient = await this.pacientes.createPatient({
             first_name: data.first_name,
             last_name: data.last_name,
             dni: data.dni,
@@ -937,12 +937,24 @@ export class GrabacionComponent {
       }
       const consulta = await this.consultas.createConsulta(patient.id, consent);
       this.consultaId = consulta.id;
-      await this.audio.start();
+      // HU16: el paso 1 solo crea paciente/consulta; el audio se pide en el paso 2 (HU02)
       this.step.set('grabacion');
     } catch (err: any) {
       this.error.set(mensajeDeError(err, 'No se pudo iniciar la consulta'));
     } finally {
       this.busy.set(false);
+    }
+  }
+
+  /**
+   * HU02: pide permisos de micrófono y arranca la grabación.
+   * Sin permiso se muestra el literal del criterio de aceptación.
+   */
+  async iniciarAudio(): Promise<void> {
+    try {
+      await this.audio.start();
+    } catch {
+      this.error.set('Se requieren permisos de micrófono para iniciar la grabación');
     }
   }
 
@@ -1063,9 +1075,7 @@ export class GrabacionComponent {
       this.error.set(
         this.intentosGeneracion >= 2
           ? 'No fue posible completar el procesamiento, intente nuevamente más tarde'
-          : typeof detail === 'string'
-            ? detail
-            : JSON.stringify(detail)
+          : detail
       );
       // HU08/HU18: estado "Error en el procesamiento" con opcion de reintentar
       this.step.set('error');

@@ -38,24 +38,6 @@ export class AuthService {
     }
   }
 
-  async register(
-    username: string,
-    fullName: string,
-    password: string,
-    role: string
-  ): Promise<TokenResponse> {
-    const res = await firstValueFrom(
-      this.http.post<TokenResponse>(`${environment.apiUrl}/auth/register`, {
-        username,
-        full_name: fullName,
-        password,
-        role,
-      })
-    );
-    this.persist(res);
-    return res;
-  }
-
   async login(username: string, password: string): Promise<TokenResponse> {
     const body = new URLSearchParams();
     body.set('username', username);

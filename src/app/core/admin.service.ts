@@ -79,11 +79,16 @@ export class AdminService {
     );
   }
 
-  /** HU24: auditoria de accesos (usuario/fecha/accion). */
-  async accessLog(): Promise<AccessEntry[]> {
+  /** HU24: auditoria de accesos (usuario/fecha/accion).
+   *  Opcional: periodo desde/hasta (YYYY-MM-DD) filtrado en el servidor. */
+  async accessLog(desde?: string, hasta?: string): Promise<AccessEntry[]> {
+    const params: Record<string, string> = {};
+    if (desde) params['desde'] = desde;
+    if (hasta) params['hasta'] = hasta;
     return firstValueFrom(
       this.http.get<AccessEntry[]>(`${environment.apiUrl}/auth/access-log`, {
         headers: this.auth.authHeaders(),
+        params,
       })
     );
   }

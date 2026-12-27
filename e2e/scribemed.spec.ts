@@ -12,19 +12,34 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   const username = `e2e_${Date.now()}`;
   const password = 'clave12345';
 
-  // ── 1. Registro via UI ──────────────────────────────────────────
-  await page.goto('/register');
-  await page.locator('input[formcontrolname="fullName"]').fill('Doctor E2E');
+  // ── 1. Registro via API: solo el administrador crea usuarios (B1) ──
+  const anon = await request.post(`${API}/auth/register`, {
+    data: { username, full_name: 'Doctor E2E', password, role: 'medico' },
+  });
+  expect(anon.status()).toBe(403); // sin token -> registro restringido
+
+  const adminLogin = await request.post(`${API}/auth/login`, {
+    form: { username: 'admin', password: 'admin12345' },
+  });
+  expect(adminLogin.ok()).toBeTruthy();
+  const { access_token: adminToken } = await adminLogin.json();
+  const regRes = await request.post(`${API}/auth/register`, {
+    headers: { Authorization: `Bearer ${adminToken}` },
+    data: { username, full_name: 'Doctor E2E', password, role: 'medico' },
+  });
+  expect(regRes.ok()).toBeTruthy();
+
+  // ── 1b. Login via UI ────────────────────────────────────────────
+  await page.goto('/login');
   await page.locator('input[formcontrolname="username"]').fill(username);
   await page.locator('input[formcontrolname="password"]').fill(password);
-  await page.locator('select[formcontrolname="role"]').selectOption('medico');
-  await page.getByRole('button', { name: 'Registrarme' }).click();
+  await page.getByRole('button', { name: 'Ingresar' }).click();
   await page.waitForURL('**/dashboard');
   await expect(page.getByText('Últimas consultas')).toBeVisible();
 
-  // ── 1b. HU17: el formulario exige consentimiento informado ──────
+  // ── 1c. HU17: el formulario exige consentimiento informado ──────
   await page.goto('/grabacion');
-  const btnInicio = page.getByRole('button', { name: 'Iniciar grabación' });
+  const btnInicio = page.getByRole('button', { name: 'Continuar' });
   await page.locator('input[formcontrolname="first_name"]').fill('Consent');
   await page.locator('input[formcontrolname="last_name"]').fill('Prueba');
   await page.locator('input[formcontrolname="dni"]').fill('99887766');
@@ -36,7 +51,7 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   await page.locator('input[formcontrolname="consent"]').check();
   await expect(btnInicio).toBeEnabled(); // marcado → habilitado (HU17)
 
-  // ── 1c. HU16: sin datos obligatorios no avanza y avisa ───────────
+  // ── 1d. HU16: sin datos obligatorios no avanza y avisa ───────────
   await page.locator('input[formcontrolname="first_name"]').fill('');
   await btnInicio.click();
   await expect(
@@ -388,7 +403,9 @@ test('lista de pacientes con buscador en vivo', async ({ page, request }) => {
 
   // Sin resultados
   await search.fill('zzzznoexiste');
-  await expect(page.getByText(/Sin resultados para/)).toBeVisible();
+  await expect(
+    page.getByText(/No se encontraron consultas previas para el criterio de búsqueda ingresado/)
+  ).toBeVisible();
 });
 
 test('paciente existente admite una segunda consulta y el panel agrupa por paciente', async ({
@@ -453,9 +470,9 @@ test('paciente existente admite una segunda consulta y el panel agrupa por pacie
   // no pide volver a digitar los datos del paciente
   await expect(page.locator('input[formcontrolname="first_name"]')).toHaveCount(0);
   // sin consentimiento no se puede iniciar
-  await expect(page.getByRole('button', { name: 'Iniciar grabación' })).toBeDisabled();
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled();
   await page.locator('input[formcontrolname="consent"]').check();
-  await expect(page.getByRole('button', { name: 'Iniciar grabación' })).toBeEnabled();
+  await expect(page.getByRole('button', { name: 'Continuar' })).toBeEnabled();
 
   // ── Busqueda por DNI en "Nueva consulta" ─────────────────────────
   await page.goto('/grabacion');

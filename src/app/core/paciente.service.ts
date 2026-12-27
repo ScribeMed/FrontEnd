@@ -4,13 +4,16 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
 
-export interface Patient {
-  id: number;
+export interface PatientCreate {
   first_name: string;
   last_name: string;
   dni: string;
   birth_date: string;
   sex: 'M' | 'F';
+}
+
+export interface Patient extends PatientCreate {
+  id: number;
 }
 
 /** Consulta del historial de un paciente (incluye historia si existe). */
@@ -37,6 +40,15 @@ export class PacienteService {
   async list(): Promise<Patient[]> {
     return firstValueFrom(
       this.http.get<Patient[]>(`${environment.apiUrl}/pacientes`, {
+        headers: this.headers,
+      })
+    );
+  }
+
+  /** Alta de paciente (D3: la creación vive aquí, junto al resto del CRUD). */
+  async createPatient(data: PatientCreate): Promise<Patient> {
+    return firstValueFrom(
+      this.http.post<Patient>(`${environment.apiUrl}/pacientes`, data, {
         headers: this.headers,
       })
     );

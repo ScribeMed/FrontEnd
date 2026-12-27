@@ -4,18 +4,6 @@ import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
 
-export interface PatientCreate {
-  first_name: string;
-  last_name: string;
-  dni: string;
-  birth_date: string;
-  sex: 'M' | 'F';
-}
-
-export interface Patient extends PatientCreate {
-  id: number;
-}
-
 export interface Consulta {
   id: number;
   patient_id: number;
@@ -88,14 +76,6 @@ export class ConsultaService {
 
   private get headers() {
     return this.auth.authHeaders();
-  }
-
-  async createPatient(data: PatientCreate): Promise<Patient> {
-    return firstValueFrom(
-      this.http.post<Patient>(`${environment.apiUrl}/pacientes`, data, {
-        headers: this.headers,
-      })
-    );
   }
 
   async createConsulta(

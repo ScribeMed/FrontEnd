@@ -177,6 +177,9 @@ interface CampoHistoria {
               @if (pdfMsg()) {
                 <p class="ok">{{ pdfMsg() }}</p>
               }
+              @if (pdfError()) {
+                <p class="error">{{ pdfError() }}</p>
+              }
               <div class="fhir-chips">
                 @for (item of fhirChips(); track item.type) {
                   <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
@@ -197,6 +200,12 @@ interface CampoHistoria {
                     </ul>
                   </div>
                 </div>
+              }
+              @if (!formatoReconocido()) {
+                <p class="aviso aviso-icono">
+                  <app-icon name="warning" [size]="18" [fill]="true" />
+                  Formato de secciones no reconocido
+                </p>
               }
               <div class="historia">
                 @for (campo of campos(); track campo.key) {
@@ -243,14 +252,16 @@ interface CampoHistoria {
                               {{ campo.texto || '—' }}
                             </p>
                           }
-                          <button
-                            class="editar"
-                            (click)="iniciarEdicion(campo)"
-                            title="Editar campo"
-                            [attr.aria-label]="'Editar ' + campo.label"
-                          >
-                            <app-icon name="edit" [size]="17" />
-                          </button>
+                          @if (campo.key !== 'resumen') {
+                            <button
+                              class="editar"
+                              (click)="iniciarEdicion(campo)"
+                              title="Editar campo"
+                              [attr.aria-label]="'Editar ' + campo.label"
+                            >
+                              <app-icon name="edit" [size]="17" />
+                            </button>
+                          }
                         </div>
                       }
                     </div>
@@ -332,6 +343,13 @@ interface CampoHistoria {
                   @if (historia()!.status === 'confirmada') {
                     <span class="badge estructurada">historia confirmada</span>
                   }
+                  <!-- HU26: si hay borrador local sin confirmar, permite restaurarlo -->
+                  @if (borradorDisponible() && historia()!.status !== 'confirmada') {
+                    <button class="btn-ghost" (click)="restaurarBorrador()">
+                      <app-icon name="history" [size]="18" />
+                      Restaurar borrador
+                    </button>
+                  }
                 </div>
                 @if (borradorMsg()) {
                   <p class="ok">{{ borradorMsg() }}</p>
@@ -352,7 +370,7 @@ interface CampoHistoria {
               @if (consulta()?.transcription) {
                 <button class="btn btn-ia" (click)="generar()">
                   <app-icon name="neurology" [size]="20" />
-                  Generar historia clínica
+                  {{ genError() ? 'Reintentar' : 'Generar historia clínica' }}
                 </button>
               }
             </section>
@@ -909,11 +927,15 @@ export class ConsultaDetalleComponent {
   readonly error = signal<string | null>(null);
   /** HU08/HU19: error de generacion (no sustituye la pagina; conserva el boton de reintento). */
   readonly genError = signal<string | null>(null);
+  /** HU19: intentos fallidos de generación (2o fallo -> literal de la tesis). */
+  private intentosGeneracion = 0;
   readonly saveMsg = signal<string | null>(null);
   readonly fhirError = signal<string | null>(null);
   readonly fhirText = signal('');
   readonly pdfLoading = signal(false);
   readonly pdfMsg = signal<string | null>(null);
+  /** Mensaje de error de exportación/backup (clase "error", no "ok"). */
+  readonly pdfError = signal<string | null>(null);
 
   // HU21: secciones clinicas marcadas como revisadas (Anamnesis/Diagnostico/Tratamiento)
   readonly secciones = signal<Record<'anamnesis' | 'diagnostico' | 'tratamiento', boolean>>({
@@ -928,6 +950,8 @@ export class ConsultaDetalleComponent {
   // HU26: guardado temporal de la historia
   readonly borradorMsg = signal<string | null>(null);
   readonly borradorError = signal<string | null>(null);
+  /** HU26: hay borrador local sin confirmar para restaurar. */
+  readonly borradorDisponible = signal(false);
 
   // HU13: historial de ediciones FHIR
   readonly auditEntries = signal<AuditEntry[]>([]);
@@ -991,6 +1015,26 @@ export class ConsultaDetalleComponent {
     return s.anamnesis && s.diagnostico && s.tratamiento;
   });
 
+  /** HU10: claves de sección que reconoce la vista de historia. */
+  private readonly clavesSeccion: readonly string[] = [
+    'motivo_consulta',
+    'sintomas',
+    'antecedentes',
+    'examen_fisico',
+    'diagnostico',
+    'tratamiento',
+    'seguimiento',
+    'alergias',
+  ];
+
+  /** HU10: false cuando el JSON no trae ninguna sección conocida. */
+  readonly formatoReconocido = computed(() => {
+    const h = this.historia();
+    if (!h) return true;
+    const c = h.contenido as unknown as Record<string, unknown>;
+    return this.clavesSeccion.some((k) => c[k] !== undefined && c[k] !== null);
+  });
+
   /** HU11: campos de la vista de historia con valor y visibilidad. */
   readonly campos = computed<CampoHistoria[]>(() => {
     const h = this.historia();
@@ -1018,6 +1062,10 @@ export class ConsultaDetalleComponent {
       items: items ?? [],
       visible: (items?.length ?? 0) > 0 || editando === key,
     });
+    // HU10: JSON sin formato de seccion -> seccion unica "Resumen Clinico"
+    if (!this.formatoReconocido()) {
+      return [escalar('resumen', 'Resumen Clínico', JSON.stringify(c, null, 2))];
+    }
     return [
       escalar('motivo_consulta', 'Motivo de consulta', c.motivo_consulta),
       lista('sintomas', 'Síntomas', c.sintomas),
@@ -1046,6 +1094,7 @@ export class ConsultaDetalleComponent {
       const h = await this.consultas.getHistoria(this.consultaId);
       this.historia.set(h);
       this.syncSecciones(h);
+      this.evaluarBorrador(h);
       this.fhirOriginal = JSON.stringify(h.fhir, null, 2);
       this.fhirText.set(this.fhirOriginal);
       if (tab === 'fhir') void this.cargarAudit();
@@ -1088,15 +1137,23 @@ export class ConsultaDetalleComponent {
       const h = await this.consultas.generateHistoria(this.consultaId);
       this.historia.set(h);
       this.syncSecciones(h);
+      this.evaluarBorrador(h);
       this.fhirOriginal = JSON.stringify(h.fhir, null, 2);
       this.fhirText.set(this.fhirOriginal);
       this.tab.set('historia');
+      this.intentosGeneracion = 0;
       await this.load();
     } catch (err: any) {
       // HU08: el literal de timeout (504) llega del backend; se muestra
       // junto al boton "Generar historia clinica" para poder reintentar.
       const detail = mensajeDeError(err, 'Error al generar la historia');
-      this.genError.set(typeof detail === 'string' ? detail : JSON.stringify(detail));
+      this.intentosGeneracion++;
+      // HU19: 2o fallo consecutivo -> literal del criterio de la tesis
+      this.genError.set(
+        this.intentosGeneracion >= 2
+          ? 'No fue posible completar el procesamiento, intente nuevamente más tarde'
+          : detail
+      );
     } finally {
       this.loadingHistoria.set(false);
     }
@@ -1194,9 +1251,36 @@ export class ConsultaDetalleComponent {
       // Esc. 1: literal exacto del criterio de aceptacion
       this.borradorMsg.set('Borrador guardado correctamente');
     } catch {
-      this.borradorError.set(
-        'Debe completar los datos mínimos para guardar el borrador'
-      );
+      // C2: localStorage lleno o bloqueado no debe mostrar un mensaje engañoso
+      this.borradorError.set('No fue posible guardar el borrador');
+    }
+  }
+
+  /** HU26: si hay borrador local de esta historia sin confirmar, ofrece restaurarlo. */
+  private evaluarBorrador(h: HistoriaGenerada): void {
+    try {
+      const existe = !!localStorage.getItem(`scribemed_borrador_${h.historia_id}`);
+      this.borradorDisponible.set(existe && h.status !== 'confirmada');
+    } catch {
+      this.borradorDisponible.set(false);
+    }
+  }
+
+  /** HU26: reemplaza el contenido en pantalla por el borrador guardado localmente. */
+  restaurarBorrador(): void {
+    const h = this.historia();
+    if (!h) return;
+    try {
+      const raw = localStorage.getItem(`scribemed_borrador_${h.historia_id}`);
+      if (!raw) return;
+      const borrador = JSON.parse(raw);
+      this.historia.set({ ...h, contenido: borrador.contenido });
+      this.borradorDisponible.set(false);
+      this.borradorError.set(null);
+      this.borradorMsg.set('Borrador restaurado correctamente');
+    } catch {
+      this.borradorMsg.set(null);
+      this.borradorError.set('No fue posible restaurar el borrador');
     }
   }
 
@@ -1271,7 +1355,7 @@ export class ConsultaDetalleComponent {
     try {
       JSON.parse(texto);
     } catch (e: any) {
-      this.fhirError.set('No fue posible generar el archivo JSON: ' + e.message);
+      this.fhirError.set('No fue posible generar el archivo JSON');
       return;
     }
     try {
@@ -1294,12 +1378,13 @@ export class ConsultaDetalleComponent {
   async descargarPdf(): Promise<void> {
     this.pdfLoading.set(true);
     this.pdfMsg.set(null);
+    this.pdfError.set(null);
     try {
       await this.consultas.downloadPdf(this.consultaId);
       this.pdfMsg.set('PDF descargado correctamente.');
     } catch (err: any) {
       // HU15: literal exacto del criterio de aceptacion de la tesis
-      this.pdfMsg.set(
+      this.pdfError.set(
         'Ha ocurrido un error al intentar generar el archivo PDF, contacte al soporte técnico'
       );
       console.error('Error al generar el PDF:', err);
@@ -1312,15 +1397,13 @@ export class ConsultaDetalleComponent {
   async backupDrive(): Promise<void> {
     this.pdfLoading.set(true);
     this.pdfMsg.set(null);
+    this.pdfError.set(null);
     try {
       const res = await this.consultas.backupPdf(this.consultaId);
       const link = res.file?.['webViewLink'];
       this.pdfMsg.set(`${res.detail}${link ? ' — ' + link : ''}`);
     } catch (err: any) {
-      const detail = err?.error?.detail;
-      this.pdfMsg.set(
-        typeof detail === 'string' ? detail : 'No se pudo subir a Google Drive'
-      );
+      this.pdfError.set(mensajeDeError(err, 'No se pudo subir a Google Drive'));
     } finally {
       this.pdfLoading.set(false);
     }

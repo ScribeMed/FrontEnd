@@ -128,7 +128,7 @@ import { mensajeDeError } from '../../shared/errores';
             />
             <button class="btn" (click)="buscarAccesos()">Buscar</button>
           </div>
-          @if (accesosVisibles().length === 0) {
+          @if (accesos().length === 0) {
             @if (rangoAplicado()) {
               <!-- HU24: literal del criterio cuando el rango no tiene registros -->
               <p class="muted">No se encontraron registros de acceso para el periodo seleccionado</p>
@@ -146,7 +146,7 @@ import { mensajeDeError } from '../../shared/errores';
                   </tr>
                 </thead>
                 <tbody>
-                  @for (a of accesosVisibles(); track a.id) {
+                  @for (a of accesos(); track a.id) {
                     <tr>
                       <td>
                         <span class="usuario">
@@ -488,20 +488,22 @@ export class AdminComponent {
     return m.volumen.consultas === 0 && m.volumen.historias === 0;
   });
 
-  /** HU24: accesos filtrados por el rango seleccionado. */
-  readonly accesosVisibles = computed(() => {
-    const lista = this.accesos();
-    if (!this.rangoAplicado()) return lista;
-    const d = this.rangoDesde();
-    const h = this.rangoHasta();
-    return lista.filter((a) => {
-      const fecha = a.created_at.slice(0, 10);
-      return (!d || fecha >= d) && (!h || fecha <= h);
-    });
-  });
-
-  constructor() {
-    void this.load();
+  /** HU24: consulta el log en el servidor con el rango seleccionado. */
+  async buscarAccesos(): Promise<void> {
+    this.rangoAplicado.set(!!(this.rangoDesde() || this.rangoHasta()));
+    this.error.set(null);
+    try {
+      this.accesos.set(
+        await this.adminService.accessLog(
+          this.rangoDesde() || undefined,
+          this.rangoHasta() || undefined
+        )
+      );
+    } catch (err: any) {
+      this.error.set(
+        mensajeDeError(err, 'No se pudo filtrar la auditoría de accesos')
+      );
+    }
   }
 
   /** HU29: reconsulta las metricas con el periodo elegido. */
@@ -526,9 +528,8 @@ export class AdminComponent {
     }
   }
 
-  /** HU24: aplica el rango de fechas a la tabla de accesos. */
-  buscarAccesos(): void {
-    this.rangoAplicado.set(!!(this.rangoDesde() || this.rangoHasta()));
+  constructor() {
+    void this.load();
   }
 
   /** HU25 esc. 1: guarda y aplica la politica de purga. */

@@ -1,13 +1,13 @@
 import { Component, inject, signal } from '@angular/core';
 import { FormBuilder, ReactiveFormsModule, Validators } from '@angular/forms';
-import { Router, RouterLink } from '@angular/router';
+import { Router } from '@angular/router';
 import { AuthService } from '../../core/auth.service';
 import { IconComponent } from '../../shared/icon.component';
 
 @Component({
   selector: 'app-login',
   standalone: true,
-  imports: [ReactiveFormsModule, RouterLink, IconComponent],
+  imports: [ReactiveFormsModule, IconComponent],
   template: `
     <div class="auth-wrap">
       <div class="auth-brand">
@@ -62,9 +62,7 @@ import { IconComponent } from '../../shared/icon.component';
           {{ loading() ? 'Ingresando...' : 'Ingresar' }}
         </button>
 
-        <p class="hint">
-          ¿Sin cuenta? <a routerLink="/register">Regístrate aquí</a>
-        </p>
+        <p class="hint">Los usuarios los crea el administrador</p>
       </form>
     </div>
   `,

@@ -12,6 +12,7 @@ import { mensajeDeError } from '../../shared/errores';
   template: `
     <div class="page fade-up">
       <div class="page-head">
+        <h1>Historial de Consultas</h1>
         <p class="muted">
           Busca por nombre, apellido o DNI y abre el historial completo del paciente
         </p>
@@ -31,6 +32,7 @@ import { mensajeDeError } from '../../shared/errores';
             aria-label="Buscar pacientes"
             [ngModel]="query()"
             (ngModelChange)="query.set($event)"
+            (keyup.enter)="buscar()"
           />
           <span class="count">
             <strong>{{ filtered().length }}</strong>
@@ -45,7 +47,7 @@ import { mensajeDeError } from '../../shared/errores';
         } @else if (filtered().length === 0) {
           <p class="empty">
             @if (query()) {
-              Sin resultados para "{{ query() }}"
+              No se encontraron consultas previas para el criterio de búsqueda ingresado
             } @else {
               Aún no hay pacientes registrados.
             }
@@ -94,6 +96,9 @@ import { mensajeDeError } from '../../shared/errores';
     `
       .page-head {
         margin-bottom: var(--sp-4);
+      }
+      .page-head h1 {
+        margin: 0 0 var(--sp-2);
       }
       .page-head p {
         margin: 0;
@@ -193,6 +198,11 @@ export class PacientesComponent {
 
   constructor() {
     void this.load();
+  }
+
+  /** HU14: la búsqueda se confirma con Enter y muestra la tabla filtrada. */
+  buscar(): void {
+    this.query.set(this.query().trim());
   }
 
   private async load(): Promise<void> {
