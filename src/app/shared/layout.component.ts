@@ -26,7 +26,7 @@ const TITULOS: [RegExp, string][] = [
   template: `
     <div class="shell" [class.open]="drawer()">
       <aside class="sidebar" aria-label="Navegación principal">
-        <a class="brand" routerLink="/dashboard" (click)="cerrarDrawer()">
+        <a class="brand" routerLink="/dashboard" (click)="onBrandClick($event)">
           <span class="brand-mark">
             <app-icon name="health_and_safety" [size]="24" [fill]="true" />
           </span>
@@ -35,6 +35,16 @@ const TITULOS: [RegExp, string][] = [
             <small>Asistente clínico</small>
           </span>
         </a>
+
+        <!-- G4: cierre visible dentro del cajón móvil (el topbar queda debajo del drawer) -->
+        <button
+          class="drawer-close"
+          type="button"
+          (click)="cerrarDrawer()"
+          aria-label="Cerrar menú de navegación"
+        >
+          <app-icon name="close" [size]="22" />
+        </button>
 
         <nav class="nav">
           <a
@@ -67,7 +77,7 @@ const TITULOS: [RegExp, string][] = [
             <span class="avatar">{{ inicial() }}</span>
             <span class="who-txt">
               <strong>{{ auth.user()?.username }}</strong>
-              <small>{{ auth.user()?.role }}</small>
+              <small>{{ rolNombre }}</small>
             </span>
           </div>
           <button class="salir" (click)="auth.logout()">
@@ -87,9 +97,9 @@ const TITULOS: [RegExp, string][] = [
             class="hamburger"
             (click)="drawer.set(!drawer())"
             [attr.aria-expanded]="drawer()"
-            aria-label="Abrir menú de navegación"
+            [attr.aria-label]="drawer() ? 'Cerrar menú de navegación' : 'Abrir menú de navegación'"
           >
-            <app-icon name="menu" [size]="24" />
+            <app-icon [name]="drawer() ? 'close' : 'menu'" [size]="24" />
           </button>
           <h1 class="topbar-title">{{ titulo() }}</h1>
         </header>
@@ -282,6 +292,9 @@ const TITULOS: [RegExp, string][] = [
         color: var(--ink-900);
         letter-spacing: -0.01em;
       }
+      .drawer-close {
+        display: none;
+      }
       .hamburger {
         display: none;
         align-items: center;
@@ -325,6 +338,22 @@ const TITULOS: [RegExp, string][] = [
           z-index: 35;
           animation: fade-up 0.2s var(--ease);
         }
+        /* G4: cierre del cajón desde dentro (el topbar queda bajo el drawer) */
+        .shell.open .drawer-close {
+          display: grid;
+          place-items: center;
+          position: absolute;
+          top: var(--sp-3);
+          right: var(--sp-3);
+          width: 36px;
+          height: 36px;
+          padding: 0;
+          border: 1px solid rgba(255, 255, 255, 0.2);
+          border-radius: var(--r-sm);
+          background: rgba(255, 255, 255, 0.1);
+          color: #fff;
+          cursor: pointer;
+        }
         .hamburger {
           display: inline-flex;
         }
@@ -346,6 +375,14 @@ export class LayoutComponent {
 
   readonly inicial = computed(() => (this.auth.user()?.username ?? '?').charAt(0));
 
+  /** G3: nombre del rol con tilde (evita "Medico" en el pie del sidebar). */
+  readonly rolNombre = computed(() => {
+    const r = this.auth.user()?.role;
+    if (r === 'admin') return 'Administrador';
+    if (r === 'medico') return 'Médico';
+    return r ?? '';
+  });
+
   readonly titulo = computed(() => {
     const url = this.ruta().split('?')[0];
     return TITULOS.find(([re]) => re.test(url))?.[1] ?? 'ScribeMed';
@@ -359,5 +396,14 @@ export class LayoutComponent {
 
   cerrarDrawer(): void {
     this.drawer.set(false);
+  }
+
+  /** G4: con el cajón abierto la marca solo cierra el menú (evita navegar sin querer). */
+  onBrandClick(e: Event): void {
+    if (this.drawer()) {
+      e.preventDefault();
+      e.stopPropagation();
+      this.cerrarDrawer();
+    }
   }
 }

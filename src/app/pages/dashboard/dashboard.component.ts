@@ -20,9 +20,7 @@ import { mensajeDeError } from '../../shared/errores';
             {{ auth.user()?.role === 'admin' ? 'Administrador' : 'Profesional de salud' }}
           </p>
         </div>
-        <a class="btn" routerLink="/grabacion">
-          <app-icon name="mic" [size]="18" /> Nueva consulta
-        </a>
+        <!-- G6: sin boton duplicado de "Nueva consulta" (sidebar + tarjeta principal) -->
       </div>
 
       @if (avisoPermiso()) {

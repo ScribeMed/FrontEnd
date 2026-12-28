@@ -148,6 +148,13 @@ const PASOS = [
             <app-icon name="mic" [size]="22" />
             Grabación de la consulta
           </h2>
+          @if (avisoReutilizado()) {
+            <!-- G7: aviso de reutilizacion del paciente (409) antes de capturar -->
+            <p class="aviso aviso-icono aviso-reuse">
+              <app-icon name="check_circle" [size]="18" />
+              Se reutilizó el paciente existente con ese DNI
+            </p>
+          }
           <div class="timer" [class.active]="audio.state() === 'recording'">
             {{ audio.formattedTime }}
           </div>
@@ -557,9 +564,10 @@ const PASOS = [
         max-width: 640px;
         margin: 0 auto var(--sp-3);
         font-size: var(--fs-sm);
-        color: var(--warning-700);
-        background: var(--warning-100);
-        border: 1px solid #fde68a;
+        /* G2: tono informativo (no semáforo ámbar) — HU17 exige el literal visible */
+        color: var(--ink-500);
+        background: var(--surface-alt);
+        border: 1px dashed var(--line);
         border-radius: var(--r-sm);
         padding: 0.6rem 0.9rem;
       }
@@ -795,18 +803,6 @@ const PASOS = [
         padding-left: 1.2rem;
       }
 
-      .alert-error {
-        display: flex;
-        align-items: center;
-        justify-content: center;
-        gap: var(--sp-2);
-        background: var(--danger-100);
-        border: 1px solid #fecaca;
-        border-radius: var(--r-sm);
-        padding: 0.6rem 0.9rem;
-        margin: 0;
-      }
-
       /* ── Movil ──────────────────────────────────────────── */
       @media (max-width: 640px) {
         .acciones-form .btn,
@@ -852,6 +848,8 @@ export class GrabacionComponent {
 
   /** HU: paciente existente reutilizado (2a cita) o llegado por ?patient_id=. */
   readonly pacienteExistente = signal<Patient | null>(null);
+  /** G7: avisa en el paso 2 que se reutilizó el paciente del 409 (no fue silencioso). */
+  readonly avisoReutilizado = signal(false);
   readonly msgBusqueda = signal<string | null>(null);
 
   /** Indice del paso activo en el asistente visual. */
@@ -951,6 +949,8 @@ export class GrabacionComponent {
             if (!existente) throw err;
             patient = existente;
             this.pacienteExistente.set(existente);
+            // G7: la reutilizacion ya no es silenciosa (se avisa en el paso 2)
+            this.avisoReutilizado.set(true);
           } else {
             throw err;
           }
@@ -1137,6 +1137,7 @@ export class GrabacionComponent {
     this.historia.set(null);
     this.consultaId = null;
     this.pacienteExistente.set(null);
+    this.avisoReutilizado.set(false);
     this.msgBusqueda.set(null);
     this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F' });
     this.consent.set(false);

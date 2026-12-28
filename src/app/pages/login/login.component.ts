@@ -62,7 +62,7 @@ import { IconComponent } from '../../shared/icon.component';
         </label>
 
         @if (error()) {
-          <p class="error alert">
+          <p class="error alert-error">
             <app-icon name="error" [size]="16" /> {{ error() }}
           </p>
         }
@@ -204,16 +204,6 @@ import { IconComponent } from '../../shared/icon.component';
       .toggle-pass:hover {
         background: transparent;
         color: var(--ink-700);
-      }
-      .alert {
-        display: flex;
-        align-items: center;
-        gap: var(--sp-2);
-        background: var(--danger-100);
-        border: 1px solid #fecaca;
-        border-radius: var(--r-sm);
-        padding: 0.55rem 0.75rem;
-        margin: 0;
       }
       button {
         width: 100%;

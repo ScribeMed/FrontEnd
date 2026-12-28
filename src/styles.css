@@ -452,6 +452,17 @@ tbody tr:last-child td {
   color: var(--danger-700);
   font-size: var(--fs-sm);
 }
+/* G5: caja de error unificada (login, grabación, etc.) */
+.alert-error {
+  display: flex;
+  align-items: center;
+  gap: var(--sp-2);
+  background: var(--danger-100);
+  border: 1px solid #fecaca;
+  border-radius: var(--r-sm);
+  padding: 0.55rem 0.75rem;
+  margin: 0;
+}
 /* Avisos globales (HU07 resaltado, HU23 permisos) */
 .aviso {
   background: var(--warning-100);

@@ -207,7 +207,7 @@ interface CampoHistoria {
               <p class="transcript" [innerHTML]="highlightedHtml()"></p>
               }
             } @else {
-              <p class="empty">Esta consulta aun no tiene transcripcion.</p>
+              <p class="empty">Esta consulta aún no tiene transcripción.</p>
               <!-- M3 (UX): accion clara en consulta pendiente -->
               <div class="acciones-vacio">
                 <button class="btn btn-ghost" routerLink="/grabacion">
@@ -429,7 +429,7 @@ interface CampoHistoria {
             </section>
           } @else {
             <section class="card center">
-              <p class="empty">Esta consulta aun no tiene historia clinica.</p>
+              <p class="empty">Esta consulta aún no tiene historia clínica.</p>
               @if (genError()) {
                 <p class="error alert-error">
                   <app-icon name="error" [size]="16" /> {{ genError() }}
@@ -499,7 +499,7 @@ interface CampoHistoria {
                 @if (auditLoading()) {
                   <p class="empty">Cargando...</p>
                 } @else if (auditEntries().length === 0) {
-                  <p class="empty">Sin ediciones registradas aun.</p>
+                  <p class="empty">Sin ediciones registradas aún.</p>
                 } @else {
                   @for (entrada of auditEntries(); track entrada.id) {
                     <div class="audit-entrada">
@@ -525,7 +525,7 @@ interface CampoHistoria {
             </section>
           } @else {
             <section class="card center">
-              <p class="empty">Genera primero la historia clinica para ver su JSON FHIR.</p>
+              <p class="empty">Genera primero la historia clínica para ver su JSON FHIR.</p>
               <!-- M3 (UX): accion clara en consulta pendiente -->
               <div class="acciones-vacio">
                 <button class="btn btn-ghost" routerLink="/grabacion">
