@@ -216,6 +216,11 @@ const PASOS = [
                 Detener
               </button>
             }
+            <!-- M2 (UX): salida del paso 2; la consulta creada queda pendiente -->
+            <button class="btn btn-ghost" (click)="cancelarCaptura()">
+              <app-icon name="close" [size]="18" />
+              Cancelar consulta
+            </button>
           </div>
         </section>
       }
@@ -1136,6 +1141,17 @@ export class GrabacionComponent {
     this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F' });
     this.consent.set(false);
     this.step.set('paciente');
+  }
+
+  /** M2 (UX): salida del paso 2 sin grabar; si ya hay audio se confirma. */
+  cancelarCaptura(): void {
+    if (this.audio.state() !== 'idle') {
+      const seguro = window.confirm(
+        'Se abandonará la grabación en curso y la consulta quedará pendiente. ¿Continuar?'
+      );
+      if (!seguro) return;
+    }
+    this.goBack();
   }
 
   goBack(): void {

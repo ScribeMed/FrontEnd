@@ -38,18 +38,36 @@ interface CampoHistoria {
       @if (loading()) {
         <div class="card center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
       } @else if (error()) {
-        <!-- HU04: falla de carga -> icono de error + reintento -->
+        <!-- HU04: falla de carga -> icono de error + reintento; M5: salida clara -->
         <div class="card center">
           <app-icon name="error" [size]="32" />
           <p class="error">{{ error() }}</p>
           <div class="controls">
-            <button class="btn btn-ia" (click)="reintentarCarga()">
-              <app-icon name="refresh" [size]="18" />
-              Reintentar carga de transcripción
-            </button>
+            @if (noEncontrada()) {
+              <a class="btn btn-ghost" routerLink="/dashboard">
+                <app-icon name="arrow_back" [size]="18" />
+                Volver al panel
+              </a>
+            } @else {
+              <button class="btn btn-ia" (click)="reintentarCarga()">
+                <app-icon name="refresh" [size]="18" />
+                Reintentar carga de transcripción
+              </button>
+              <a class="btn btn-ghost" routerLink="/dashboard">
+                <app-icon name="arrow_back" [size]="18" />
+                Volver al panel
+              </a>
+            }
           </div>
         </div>
       } @else {
+        <!-- M1 (UX): retorno a la pantalla anterior (mismo patron que la ficha) -->
+        <nav class="miga">
+          <a class="link" routerLink="/dashboard">
+            <app-icon name="arrow_back" [size]="16" /> Volver al panel
+          </a>
+        </nav>
+
         <!-- Cabecera -->
         <section class="card cabecera">
           <div class="cab-id">
@@ -190,6 +208,14 @@ interface CampoHistoria {
               }
             } @else {
               <p class="empty">Esta consulta aun no tiene transcripcion.</p>
+              <!-- M3 (UX): accion clara en consulta pendiente -->
+              <div class="acciones-vacio">
+                <button class="btn btn-ghost" routerLink="/grabacion">
+                  <app-icon name="add_circle" [size]="18" />
+                  Ir a Nueva consulta
+                </button>
+                <a class="btn btn-ghost" routerLink="/dashboard">Volver al panel</a>
+              </div>
             }
           </section>
         }
@@ -414,6 +440,15 @@ interface CampoHistoria {
                   <app-icon name="neurology" [size]="20" />
                   {{ genError() ? 'Reintentar' : 'Generar historia clínica' }}
                 </button>
+              } @else {
+                <!-- M3 (UX): sin transcripcion no hay boton de generar -> salir claramente -->
+                <div class="acciones-vacio">
+                  <button class="btn btn-ghost" routerLink="/grabacion">
+                    <app-icon name="add_circle" [size]="18" />
+                    Ir a Nueva consulta
+                  </button>
+                  <a class="btn btn-ghost" routerLink="/dashboard">Volver al panel</a>
+                </div>
               }
             </section>
           }
@@ -491,6 +526,14 @@ interface CampoHistoria {
           } @else {
             <section class="card center">
               <p class="empty">Genera primero la historia clinica para ver su JSON FHIR.</p>
+              <!-- M3 (UX): accion clara en consulta pendiente -->
+              <div class="acciones-vacio">
+                <button class="btn btn-ghost" routerLink="/grabacion">
+                  <app-icon name="add_circle" [size]="18" />
+                  Ir a Nueva consulta
+                </button>
+                <a class="btn btn-ghost" routerLink="/dashboard">Volver al panel</a>
+              </div>
             </section>
           }
         }
@@ -669,6 +712,25 @@ interface CampoHistoria {
       .ent-loc {
         background: #dcfce7;
         color: #15803d;
+      }
+
+      /* M1 (UX): miga de retorno al panel */
+      .miga {
+        font-size: var(--fs-sm);
+      }
+      .miga .link {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-1);
+      }
+
+      /* M3 (UX): acciones en estados vacios de consulta pendiente */
+      .acciones-vacio {
+        display: flex;
+        justify-content: center;
+        gap: var(--sp-2);
+        margin-top: var(--sp-3);
+        flex-wrap: wrap;
       }
 
       .transcript {
@@ -986,6 +1048,8 @@ export class ConsultaDetalleComponent {
   readonly loadingHistoria = signal(false);
   readonly saving = signal(false);
   readonly error = signal<string | null>(null);
+  /** M5 (UX): true si la carga fallo con 404 (consulta inexistente). */
+  readonly noEncontrada = signal(false);
   /** HU08/HU19: error de generacion (no sustituye la pagina; conserva el boton de reintento). */
   readonly genError = signal<string | null>(null);
   /** HU19: intentos fallidos de generación (2o fallo -> literal de la tesis). */
@@ -1516,6 +1580,7 @@ export class ConsultaDetalleComponent {
         this.entities.set([]);
       }
     } catch (err: any) {
+      this.noEncontrada.set(err?.status === 404);
       this.error.set(mensajeDeError(err, 'No se pudo cargar la consulta'));
     } finally {
       this.loading.set(false);
@@ -1526,6 +1591,7 @@ export class ConsultaDetalleComponent {
   reintentarCarga(): void {
     this.loading.set(true);
     this.error.set(null);
+    this.noEncontrada.set(false);
     void this.load();
   }
 

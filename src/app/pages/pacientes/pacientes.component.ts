@@ -52,6 +52,10 @@ import { mensajeDeError } from '../../shared/errores';
               Aún no hay pacientes registrados.
             }
           </p>
+          @if (query()) {
+            <!-- M4 (UX): se conserva el literal de tesis y se aclara el criterio -->
+            <p class="muted criterio">Ningún paciente coincide con «{{ query() }}»</p>
+          }
         } @else {
           <div class="table-wrap">
             <table>
@@ -65,7 +69,7 @@ import { mensajeDeError } from '../../shared/errores';
                 </tr>
               </thead>
               <tbody>
-                @for (p of filtered(); track p.id) {
+                @for (p of paginados(); track p.id) {
                   <tr>
                     <td>
                       <span class="persona">
@@ -88,6 +92,15 @@ import { mensajeDeError } from '../../shared/errores';
               </tbody>
             </table>
           </div>
+          @if (filtered().length > paginados().length) {
+            <!-- M6 (UX): paginacion en bloques de 50 -->
+            <div class="paginacion">
+              <span class="muted">
+                Mostrando {{ paginados().length }} de {{ filtered().length }} pacientes
+              </span>
+              <button class="btn btn-ghost" (click)="mostrarMas()">Mostrar más</button>
+            </div>
+          }
         }
       </section>
     </div>
@@ -158,6 +171,20 @@ import { mensajeDeError } from '../../shared/errores';
         white-space: nowrap;
       }
 
+      /* M4/M6 (UX): criterio de busqueda vacio y paginacion */
+      .criterio {
+        margin-top: var(--sp-2);
+      }
+      .paginacion {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--sp-3);
+        margin-top: var(--sp-3);
+        flex-wrap: wrap;
+        font-size: var(--fs-sm);
+      }
+
       /* Móvil: la barra de búsqueda se apila */
       @media (max-width: 640px) {
         .toolbar {
@@ -195,6 +222,17 @@ export class PacientesComponent {
         p.dni.includes(q)
     );
   });
+
+  /** M6 (UX): la tabla se pagina en bloques de 50; lo mas reciente primero. */
+  readonly pageSize = 50;
+  readonly visible = signal(this.pageSize);
+  readonly paginados = computed(() =>
+    [...this.filtered()].reverse().slice(0, this.visible())
+  );
+
+  mostrarMas(): void {
+    this.visible.update((v) => v + this.pageSize);
+  }
 
   constructor() {
     void this.load();

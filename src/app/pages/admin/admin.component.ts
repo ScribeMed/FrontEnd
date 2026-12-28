@@ -160,7 +160,7 @@ import { mensajeDeError } from '../../shared/errores';
                   </tr>
                 </thead>
                 <tbody>
-                  @for (a of accesos(); track a.id) {
+                  @for (a of accesosPaginados(); track a.id) {
                     <tr>
                       <td>
                         <span class="usuario">
@@ -177,6 +177,15 @@ import { mensajeDeError } from '../../shared/errores';
                 </tbody>
               </table>
             </div>
+            @if (accesos().length > accesosPaginados().length) {
+              <!-- M6 (UX): paginacion en bloques de 50 -->
+              <div class="paginacion">
+                <span class="muted">
+                  Mostrando {{ accesosPaginados().length }} de {{ accesos().length }} accesos
+                </span>
+                <button class="btn btn-ghost" (click)="masAccesos()">Mostrar más</button>
+              </div>
+            }
           }
         </section>
 
@@ -290,7 +299,7 @@ import { mensajeDeError } from '../../shared/errores';
                   </tr>
                 </thead>
                 <tbody>
-                  @for (u of usuarios(); track u.id) {
+                  @for (u of usuariosPaginados(); track u.id) {
                     <tr>
                       <td>
                         <span class="usuario">
@@ -305,6 +314,15 @@ import { mensajeDeError } from '../../shared/errores';
                 </tbody>
               </table>
             </div>
+            @if (usuarios().length > usuariosPaginados().length) {
+              <!-- M6 (UX): paginacion en bloques de 50 -->
+              <div class="paginacion">
+                <span class="muted">
+                  Mostrando {{ usuariosPaginados().length }} de {{ usuarios().length }} usuarios
+                </span>
+                <button class="btn btn-ghost" (click)="masUsuarios()">Mostrar más</button>
+              </div>
+            }
           }
         </section>
       }
@@ -442,6 +460,17 @@ import { mensajeDeError } from '../../shared/errores';
         text-transform: uppercase;
       }
 
+      /* M6 (UX): paginacion de las tablas largas */
+      .paginacion {
+        display: flex;
+        justify-content: space-between;
+        align-items: center;
+        gap: var(--sp-3);
+        margin-top: var(--sp-3);
+        flex-wrap: wrap;
+        font-size: var(--fs-sm);
+      }
+
       .badge.login {
         background: var(--success-100);
         color: var(--success-700);
@@ -463,6 +492,24 @@ export class AdminComponent {
 
   readonly m = signal<Metricas | null>(null);
   readonly accesos = signal<AccessEntry[]>([]);
+
+  // M6 (UX): paginacion en bloques de 50 (accesos y usuarios pueden ser cientos)
+  readonly pageSize = 50;
+  readonly accesosVisible = signal(this.pageSize);
+  readonly usuariosVisible = signal(this.pageSize);
+  readonly accesosPaginados = computed(() => this.accesos().slice(0, this.accesosVisible()));
+  /** Los usuarios se muestran mas recientes primero (el backend los envia por id ascendente). */
+  readonly usuariosPaginados = computed(() =>
+    [...this.usuarios()].reverse().slice(0, this.usuariosVisible())
+  );
+
+  masAccesos(): void {
+    this.accesosVisible.update((v) => v + this.pageSize);
+  }
+
+  masUsuarios(): void {
+    this.usuariosVisible.update((v) => v + this.pageSize);
+  }
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
 
