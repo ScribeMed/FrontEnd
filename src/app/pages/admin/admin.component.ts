@@ -263,13 +263,25 @@ import { mensajeDeError } from '../../shared/errores';
               [value]="nuevoNombre()"
               (input)="nuevoNombre.set($any($event.target).value)"
             />
-            <input
-              type="password"
-              placeholder="Contraseña"
-              aria-label="Contraseña"
-              [value]="nuevoPassword()"
-              (input)="nuevoPassword.set($any($event.target).value)"
-            />
+            <span class="pass-wrap">
+              <input
+                [type]="passVisible() ? 'text' : 'password'"
+                placeholder="Contraseña"
+                aria-label="Contraseña"
+                [value]="nuevoPassword()"
+                (input)="nuevoPassword.set($any($event.target).value)"
+              />
+              <!-- Mostrar/ocultar contraseña (accesibilidad: aria-pressed + target >= 24px) -->
+              <button
+                type="button"
+                class="toggle-pass"
+                (click)="passVisible.set(!passVisible())"
+                [attr.aria-label]="passVisible() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+                [attr.aria-pressed]="passVisible()"
+              >
+                <app-icon [name]="passVisible() ? 'visibility_off' : 'visibility'" [size]="18" />
+              </button>
+            </span>
             <select
               aria-label="Rol"
               [value]="nuevoRol()"
@@ -392,6 +404,32 @@ import { mensajeDeError } from '../../shared/errores';
         gap: var(--sp-3);
         flex-wrap: wrap;
         padding: var(--sp-3) var(--sp-4);
+      }
+      /* Mostrar/ocultar contraseña (WCAG: target >= 24px, aria-pressed) */
+      .pass-wrap {
+        position: relative;
+        display: inline-flex;
+      }
+      .pass-wrap input {
+        padding-right: 2.2rem;
+      }
+      .toggle-pass {
+        position: absolute;
+        right: 0.2rem;
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: var(--ink-400);
+        border-radius: var(--r-sm);
+        cursor: pointer;
+      }
+      .toggle-pass:hover {
+        background: transparent;
+        color: var(--ink-700);
       }
       .filtros .etiqueta {
         font-size: var(--fs-sm);
@@ -537,6 +575,8 @@ export class AdminComponent {
   readonly nuevoUsername = signal('');
   readonly nuevoNombre = signal('');
   readonly nuevoPassword = signal('');
+  /** Muestra/oculta la contraseña del formulario de creación de usuario. */
+  readonly passVisible = signal(false);
   readonly nuevoRol = signal<'medico' | 'admin'>('medico');
   readonly creandoUsuario = signal(false);
   readonly usuarioMsg = signal<string | null>(null);

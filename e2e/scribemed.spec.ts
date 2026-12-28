@@ -32,7 +32,15 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   // ── 1b. Login via UI ────────────────────────────────────────────
   await page.goto('/login');
   await page.locator('input[formcontrolname="username"]').fill(username);
-  await page.locator('input[formcontrolname="password"]').fill(password);
+  const passInput = page.locator('input[formcontrolname="password"]');
+  await passInput.fill(password);
+  // Mostrar/ocultar contraseña: el tipo cambia, aria-pressed acompaña y el valor se conserva
+  await expect(passInput).toHaveAttribute('type', 'password');
+  await page.getByRole('button', { name: 'Mostrar contraseña' }).click();
+  await expect(passInput).toHaveAttribute('type', 'text');
+  await expect(passInput).toHaveValue(password);
+  await page.getByRole('button', { name: 'Ocultar contraseña' }).click();
+  await expect(passInput).toHaveAttribute('type', 'password');
   await page.getByRole('button', { name: 'Ingresar' }).click();
   await page.waitForURL('**/dashboard');
   await expect(page.getByText('Últimas consultas')).toBeVisible();

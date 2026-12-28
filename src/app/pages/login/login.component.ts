@@ -44,10 +44,20 @@ import { IconComponent } from '../../shared/icon.component';
             <app-icon name="lock" [size]="18" />
             <input
               formControlName="password"
-              type="password"
+              [type]="passwordVisible() ? 'text' : 'password'"
               autocomplete="current-password"
               placeholder="••••••••"
             />
+            <!-- Mostrar/ocultar contraseña (accesibilidad: aria-pressed + target >= 24px) -->
+            <button
+              type="button"
+              class="toggle-pass"
+              (click)="passwordVisible.set(!passwordVisible())"
+              [attr.aria-label]="passwordVisible() ? 'Ocultar contraseña' : 'Mostrar contraseña'"
+              [attr.aria-pressed]="passwordVisible()"
+            >
+              <app-icon [name]="passwordVisible() ? 'visibility_off' : 'visibility'" [size]="18" />
+            </button>
           </span>
         </label>
 
@@ -173,7 +183,27 @@ import { IconComponent } from '../../shared/icon.component';
       }
       .input-icon input {
         padding-left: 2.3rem;
+        padding-right: 2.4rem; /* espacio para el boton de ojo */
         width: 100%;
+      }
+      /* Mostrar/ocultar contraseña: target >= 24px (WCAG 2.5.8) */
+      .toggle-pass {
+        position: absolute;
+        right: 0.2rem;
+        width: 28px;
+        height: 28px;
+        display: grid;
+        place-items: center;
+        padding: 0;
+        border: none;
+        background: transparent;
+        color: var(--ink-400);
+        border-radius: var(--r-sm);
+        cursor: pointer;
+      }
+      .toggle-pass:hover {
+        background: transparent;
+        color: var(--ink-700);
       }
       .alert {
         display: flex;
@@ -235,6 +265,8 @@ export class LoginComponent {
 
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
+  /** Muestra/oculta la contraseña del login (WCAG: control con aria-pressed). */
+  readonly passwordVisible = signal(false);
 
   readonly form = this.fb.nonNullable.group({
     username: ['', Validators.required],
