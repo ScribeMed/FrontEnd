@@ -37,25 +37,38 @@ test('flujo completo: registro -> paciente -> transcripcion -> historia -> FHIR 
   await page.waitForURL('**/dashboard');
   await expect(page.getByText('Últimas consultas')).toBeVisible();
 
-  // ── 1c. HU17: el formulario exige consentimiento informado ──────
+  // ── 1c. HU16: sin datos obligatorios no avanza y avisa ───────────
   await page.goto('/grabacion');
   const btnInicio = page.getByRole('button', { name: 'Continuar' });
+  await expect(btnInicio).toBeEnabled();
+  await btnInicio.click();
+  await expect(
+    page.getByText('Complete los datos obligatorios del paciente')
+  ).toBeVisible();
+
+  // ── 1d. HU16: datos validos -> crea paciente/consulta y pasa al paso 2 ─
   await page.locator('input[formcontrolname="first_name"]').fill('Consent');
   await page.locator('input[formcontrolname="last_name"]').fill('Prueba');
   await page.locator('input[formcontrolname="dni"]').fill('99887766');
   await page.locator('input[formcontrolname="birth_date"]').fill('1990-01-01');
-  await expect(btnInicio).toBeDisabled(); // sin consentimiento no avanza
+  await btnInicio.click();
+  await expect(
+    page.getByRole('heading', { name: 'Grabación de la consulta' })
+  ).toBeVisible();
+
+  // ── 1e. HU17: sin consentimiento "Iniciar grabación" deshabilitado ─
+  const btnGrabar = page.getByRole('button', { name: 'Iniciar grabación' });
+  await expect(btnGrabar).toBeDisabled();
   await expect(
     page.getByText('Se requiere consentimiento del paciente para iniciar la captura de audio')
   ).toBeVisible();
-  await page.locator('input[formcontrolname="consent"]').check();
-  await expect(btnInicio).toBeEnabled(); // marcado → habilitado (HU17)
+  await page.locator('label.consentimiento input').check();
+  await expect(btnGrabar).toBeEnabled(); // marcado → habilitado (HU17)
 
-  // ── 1d. HU16: sin datos obligatorios no avanza y avisa ───────────
-  await page.locator('input[formcontrolname="first_name"]').fill('');
-  await btnInicio.click();
+  // ── 1f. HU02: sin permisos de micrófono aparece el literal ───────
+  await btnGrabar.click();
   await expect(
-    page.getByText('Complete los datos obligatorios del paciente')
+    page.getByText('Se requieren permisos de micrófono para iniciar la grabación')
   ).toBeVisible();
 
   // ── 2. Login via API para obtener token ─────────────────────────
@@ -469,10 +482,19 @@ test('paciente existente admite una segunda consulta y el panel agrupa por pacie
   await expect(page.getByText(/Segunda/)).toBeVisible();
   // no pide volver a digitar los datos del paciente
   await expect(page.locator('input[formcontrolname="first_name"]')).toHaveCount(0);
-  // sin consentimiento no se puede iniciar
-  await expect(page.getByRole('button', { name: 'Continuar' })).toBeDisabled();
-  await page.locator('input[formcontrolname="consent"]').check();
-  await expect(page.getByRole('button', { name: 'Continuar' })).toBeEnabled();
+  // HU16: Continuar asocia el paciente existente a una nueva consulta
+  await page.getByRole('button', { name: 'Continuar' }).click();
+  await expect(
+    page.getByRole('heading', { name: 'Grabación de la consulta' })
+  ).toBeVisible();
+  // HU17: sin consentimiento no se puede iniciar la captura
+  const btnGrabar2 = page.getByRole('button', { name: 'Iniciar grabación' });
+  await expect(btnGrabar2).toBeDisabled();
+  await expect(
+    page.getByText('Se requiere consentimiento del paciente para iniciar la captura de audio')
+  ).toBeVisible();
+  await page.locator('label.consentimiento input').check();
+  await expect(btnGrabar2).toBeEnabled();
 
   // ── Busqueda por DNI en "Nueva consulta" ─────────────────────────
   await page.goto('/grabacion');

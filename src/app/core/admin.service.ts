@@ -23,6 +23,14 @@ export interface Metricas {
     campos_editados: number;
     historias_confirmadas: number;
   };
+  /** Tabla 10 de la tesis: completitud del registro (M1) y tasa de
+   *  correccion medica (M2) sobre las historias del periodo. */
+  calidad: {
+    completitud_registro_pct: number | null;
+    campos_obligatorios_evaluados: number;
+    tasa_correccion_pct: number | null;
+    campos_generados_ia: number;
+  };
   tiempos: {
     transcripcion_promedio_s: number | null;
     transcripcion_muestras: number;

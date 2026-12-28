@@ -115,26 +115,12 @@ const PASOS = [
               </div>
             }
 
-            <!-- HU17: consentimiento informado (atestado por el medico) -->
-            <label class="consentimiento">
-              <input type="checkbox" formControlName="consent" />
-              <span>
-                <app-icon name="gavel" [size]="16" />
-                El paciente brindó <strong>consentimiento verbal</strong> para la
-                grabación (el médico da fe de la aceptación del paciente)
-              </span>
-            </label>
-            @if (patientForm.controls.consent.invalid) {
-              <p class="aviso-consent">
-                <app-icon name="warning" [size]="16" />
-                Se requiere consentimiento del paciente para iniciar la captura de audio
-              </p>
-            }
-
             <div class="acciones-form">
+              <!-- HU16: valida los datos y asocia el paciente a la consulta;
+                   el consentimiento (HU17) se registra en el paso 2. -->
               <button
                 type="submit"
-                [disabled]="busy() || patientForm.controls.consent.invalid"
+                [disabled]="busy()"
               >
                 <app-icon name="arrow_forward" [size]="18" />
                 Continuar
@@ -178,9 +164,34 @@ const PASOS = [
               }
             }
           </p>
+
+          <!-- HU17: consentimiento informado justo antes de iniciar la captura -->
+          <label class="consentimiento">
+            <input
+              type="checkbox"
+              [checked]="consent()"
+              (change)="consent.set(!consent())"
+            />
+            <span>
+              <app-icon name="gavel" [size]="16" />
+              El paciente brindó <strong>consentimiento verbal</strong> para la
+              grabación (el médico da fe de la aceptación del paciente)
+            </span>
+          </label>
+          @if (!consent()) {
+            <p class="aviso-consent">
+              <app-icon name="warning" [size]="16" />
+              Se requiere consentimiento del paciente para iniciar la captura de audio
+            </p>
+          }
+
           <div class="controls">
             @if (audio.state() === 'idle') {
-              <button class="btn btn-record" (click)="iniciarAudio()">
+              <button
+                class="btn btn-record"
+                (click)="iniciarAudio()"
+                [disabled]="!consent()"
+              >
                 <app-icon name="play_arrow" [size]="20" [fill]="true" />
                 Iniciar grabación
               </button>
@@ -504,7 +515,10 @@ const PASOS = [
         gap: var(--sp-4);
       }
       .consentimiento {
-        grid-column: 1 / -1;
+        display: flex;
+        max-width: 640px;
+        margin: 0 auto var(--sp-3);
+        text-align: left;
         flex-direction: row;
         align-items: flex-start;
         gap: var(--sp-3);
@@ -531,11 +545,12 @@ const PASOS = [
         flex-shrink: 0;
       }
       .aviso-consent {
-        grid-column: 1 / -1;
         display: flex;
         align-items: center;
+        justify-content: center;
         gap: var(--sp-2);
-        margin: 0;
+        max-width: 640px;
+        margin: 0 auto var(--sp-3);
         font-size: var(--fs-sm);
         color: var(--warning-700);
         background: var(--warning-100);
@@ -895,17 +910,18 @@ export class GrabacionComponent {
     dni: ['', [Validators.required, Validators.minLength(8)]],
     birth_date: ['', Validators.required],
     sex: ['F', Validators.required],
-    // HU17: sin consentimiento marcado el formulario es invalido
-    consent: [false, Validators.requiredTrue],
   });
 
+  /**
+   * HU17: consentimiento informado. Se marca en el paso 2 (justo antes
+   * de iniciar la captura) y habilita el boton "Iniciar grabacion".
+   */
+  readonly consent = signal(false);
+
   async startRecording(): Promise<void> {
-    const consent = this.patientForm.controls.consent.value;
-    if (this.pacienteExistente()) {
-      if (this.patientForm.controls.consent.invalid) return;
-    } else if (this.patientForm.invalid) {
-      // HU16: literal exacto del criterio de aceptacion de la tesis
-      // (el consentimiento ya tiene su propio aviso HU17)
+    // HU16: sin datos obligatorios no avanza. Con paciente ya registrado
+    // (?patient_id= o busqueda por DNI) los campos no se piden de nuevo.
+    if (!this.pacienteExistente() && this.patientForm.invalid) {
       this.error.set('Complete los datos obligatorios del paciente');
       return;
     }
@@ -935,7 +951,9 @@ export class GrabacionComponent {
           }
         }
       }
-      const consulta = await this.consultas.createConsulta(patient.id, consent);
+      // HU16: asocia el paciente a la consulta activa; el consentimiento
+      // (HU17) se registra en el servidor al pulsar "Iniciar grabacion".
+      const consulta = await this.consultas.createConsulta(patient.id, false);
       this.consultaId = consulta.id;
       // HU16: el paso 1 solo crea paciente/consulta; el audio se pide en el paso 2 (HU02)
       this.step.set('grabacion');
@@ -947,14 +965,34 @@ export class GrabacionComponent {
   }
 
   /**
-   * HU02: pide permisos de micrófono y arranca la grabación.
+   * HU02 + HU17: registra la aceptacion del consentimiento (esc. 1 del
+   * criterio), pide permisos de micrófono y arranca la grabación.
    * Sin permiso se muestra el literal del criterio de aceptación.
    */
   async iniciarAudio(): Promise<void> {
+    if (!this.consent() || this.busy()) return;
+    this.busy.set(true);
+    this.error.set(null);
+    // HU17 esc.1: el sistema registra la aceptacion del consentimiento
+    if (this.consultaId) {
+      try {
+        await this.consultas.updateConsulta(this.consultaId, {
+          consentimiento: true,
+        });
+      } catch (err: any) {
+        this.error.set(
+          mensajeDeError(err, 'No se pudo registrar el consentimiento')
+        );
+        this.busy.set(false);
+        return;
+      }
+    }
     try {
       await this.audio.start();
     } catch {
       this.error.set('Se requieren permisos de micrófono para iniciar la grabación');
+    } finally {
+      this.busy.set(false);
     }
   }
 
@@ -1095,7 +1133,8 @@ export class GrabacionComponent {
     this.consultaId = null;
     this.pacienteExistente.set(null);
     this.msgBusqueda.set(null);
-    this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F', consent: false });
+    this.patientForm.reset({ first_name: '', last_name: '', dni: '', birth_date: '', sex: 'F' });
+    this.consent.set(false);
     this.step.set('paciente');
   }
 

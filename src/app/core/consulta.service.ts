@@ -122,6 +122,34 @@ export class ConsultaService {
     );
   }
 
+  /** HU17: registra la aceptación del consentimiento informado (paso 2). */
+  async updateConsulta(
+    consultaId: number,
+    cambios: { consentimiento?: boolean }
+  ): Promise<Consulta> {
+    return firstValueFrom(
+      this.http.patch<Consulta>(
+        `${environment.apiUrl}/consultas/${consultaId}`,
+        cambios,
+        { headers: this.headers }
+      )
+    );
+  }
+
+  /** R01 (tesis): el médico revisa y corrige la transcripción. */
+  async updateTranscripcion(
+    consultaId: number,
+    transcription: string
+  ): Promise<Consulta> {
+    return firstValueFrom(
+      this.http.patch<Consulta>(
+        `${environment.apiUrl}/consultas/${consultaId}/transcripcion`,
+        { transcription },
+        { headers: this.headers }
+      )
+    );
+  }
+
   /** Ejecuta el pipeline NER sobre la transcripcion. */
   async getEntities(consultaId: number): Promise<EntitiesResponse> {
     return firstValueFrom(

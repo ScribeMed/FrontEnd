@@ -108,6 +108,44 @@ interface CampoHistoria {
         @if (tab() === 'transcripcion') {
           <section class="card">
             @if (consulta()?.transcription) {
+              @if (transcripcionMsg()) {
+                <p class="ok">{{ transcripcionMsg() }}</p>
+              }
+              @if (editandoTranscripcion()) {
+                <!-- R01 (tesis): correccion manual antes de generar/guardar -->
+                <div class="edicion-transcripcion">
+                  <textarea
+                    rows="8"
+                    [value]="transcripcionDraft()"
+                    (input)="transcripcionDraft.set($any($event.target).value)"
+                    aria-label="Corregir transcripción"
+                  ></textarea>
+                  <div class="edit-acciones">
+                    <button
+                      (click)="guardarTranscripcion()"
+                      [disabled]="transcripcionSaving() || !transcripcionDraft().trim()"
+                    >
+                      {{ transcripcionSaving() ? 'Aplicando...' : 'Aplicar' }}
+                    </button>
+                    <button
+                      class="btn-ghost"
+                      (click)="cancelarTranscripcion()"
+                      [disabled]="transcripcionSaving()"
+                    >
+                      Cancelar
+                    </button>
+                  </div>
+                  @if (transcripcionError()) {
+                    <p class="error">{{ transcripcionError() }}</p>
+                  }
+                </div>
+              } @else {
+              <div class="acciones-transcripcion">
+                <button class="btn-ghost" (click)="editarTranscripcion()">
+                  <app-icon name="edit" [size]="18" />
+                  Editar transcripción
+                </button>
+              </div>
               @if (bajaConfianzaAsr()) {
                 <p class="aviso aviso-icono">
                   <app-icon name="warning" [size]="18" [fill]="true" />
@@ -149,6 +187,7 @@ interface CampoHistoria {
                 </p>
               }
               <p class="transcript" [innerHTML]="highlightedHtml()"></p>
+              }
             } @else {
               <p class="empty">Esta consulta aun no tiene transcripcion.</p>
             }
@@ -206,6 +245,9 @@ interface CampoHistoria {
                   <app-icon name="warning" [size]="18" [fill]="true" />
                   Formato de secciones no reconocido
                 </p>
+                <button (click)="generar()" [disabled]="loadingHistoria()">
+                  {{ loadingHistoria() ? 'Generando...' : 'Reintentar generación' }}
+                </button>
               }
               <div class="historia">
                 @for (campo of campos(); track campo.key) {
@@ -641,6 +683,25 @@ interface CampoHistoria {
         font-size: var(--fs-md);
       }
 
+      /* ── R01: correccion manual de la transcripcion ───────── */
+      .acciones-transcripcion {
+        display: flex;
+        justify-content: flex-end;
+        margin-bottom: var(--sp-3);
+      }
+      .edicion-transcripcion textarea {
+        width: 100%;
+        box-sizing: border-box;
+        background: var(--surface-alt);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: var(--sp-3);
+        line-height: 1.8;
+        font: inherit;
+        color: var(--ink-900);
+        resize: vertical;
+      }
+
       /* ── Barra de acciones ────────────────────────────────── */
       .barra {
         display: flex;
@@ -964,6 +1025,13 @@ export class ConsultaDetalleComponent {
   readonly editMsg = signal<string | null>(null);
   readonly editError = signal<string | null>(null);
 
+  /** R01 (tesis): el médico revisa y corrige la transcripción. */
+  readonly editandoTranscripcion = signal(false);
+  readonly transcripcionDraft = signal('');
+  readonly transcripcionSaving = signal(false);
+  readonly transcripcionMsg = signal<string | null>(null);
+  readonly transcripcionError = signal<string | null>(null);
+
   private fhirOriginal = '';
 
   readonly legend = computed(() => contarEntidades(this.entities()));
@@ -1064,7 +1132,12 @@ export class ConsultaDetalleComponent {
     });
     // HU10: JSON sin formato de seccion -> seccion unica "Resumen Clinico"
     if (!this.formatoReconocido()) {
-      return [escalar('resumen', 'Resumen Clínico', JSON.stringify(c, null, 2))];
+      const cr = c as unknown as Record<string, unknown>;
+      const texto =
+        typeof cr['resumen'] === 'string'
+          ? cr['resumen']
+          : JSON.stringify(c, null, 2);
+      return [escalar('resumen', 'Resumen Clínico', texto)];
     }
     return [
       escalar('motivo_consulta', 'Motivo de consulta', c.motivo_consulta),
@@ -1454,5 +1527,45 @@ export class ConsultaDetalleComponent {
     this.loading.set(true);
     this.error.set(null);
     void this.load();
+  }
+
+  /** R01 (tesis): entra en modo edicion de la transcripcion. */
+  editarTranscripcion(): void {
+    this.transcripcionDraft.set(this.consulta()?.transcription ?? '');
+    this.transcripcionMsg.set(null);
+    this.transcripcionError.set(null);
+    this.editandoTranscripcion.set(true);
+  }
+
+  cancelarTranscripcion(): void {
+    this.editandoTranscripcion.set(false);
+    this.transcripcionError.set(null);
+  }
+
+  /**
+   * R01: guarda la correccion del medico. Si la consulta estaba
+   * "pendiente" (HU03) la transcripcion manual la habilita para
+   * generar la historia; las entidades se recalculan en el servidor.
+   */
+  async guardarTranscripcion(): Promise<void> {
+    const texto = this.transcripcionDraft().trim();
+    if (!texto) {
+      this.transcripcionError.set('La transcripción no puede quedar vacía');
+      return;
+    }
+    this.transcripcionSaving.set(true);
+    this.transcripcionError.set(null);
+    try {
+      await this.consultas.updateTranscripcion(this.consultaId, texto);
+      this.editandoTranscripcion.set(false);
+      this.transcripcionMsg.set('Transcripción actualizada');
+      await this.load();
+    } catch (err: any) {
+      this.transcripcionError.set(
+        mensajeDeError(err, 'No se pudo guardar la transcripción')
+      );
+    } finally {
+      this.transcripcionSaving.set(false);
+    }
   }
 }

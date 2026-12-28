@@ -90,6 +90,20 @@ import { mensajeDeError } from '../../shared/errores';
             <p class="muted">generación de historia promedio ({{ m()!.tiempos.generacion_muestras }} muestras)</p>
           </div>
 
+          <!-- Tabla 10: completitud del registro (M1) y tasa de corrección (M2) -->
+          <div class="card metrica">
+            <span class="metrica-icono"><app-icon name="fact_check" [size]="24" /></span>
+            <h2>Calidad del registro</h2>
+            <p class="big">{{ m()!.calidad.completitud_registro_pct ?? '—' }}%</p>
+            <p class="muted">
+              completitud del registro clínico ({{ m()!.calidad.campos_obligatorios_evaluados }} campos obligatorios)
+            </p>
+            <p class="big">{{ m()!.calidad.tasa_correccion_pct ?? '—' }}%</p>
+            <p class="muted">
+              tasa de corrección médica ({{ m()!.calidad.campos_generados_ia }} campos generados por IA)
+            </p>
+          </div>
+
           <div class="card metrica">
             <span class="metrica-icono"><app-icon name="bar_chart" [size]="24" /></span>
             <h2>Volumen</h2>
