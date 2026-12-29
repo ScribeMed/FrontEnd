@@ -13,6 +13,8 @@ export interface Consulta {
   id: number;
   patient_id: number;
   medico_id: number;
+  /** B2: nombre visible del medico (la cabecera no muestra el ID crudo). */
+  medico_nombre?: string;
   status: string;
   transcription: string | null;
   consentimiento?: boolean;

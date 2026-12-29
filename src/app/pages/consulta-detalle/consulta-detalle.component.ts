@@ -102,8 +102,8 @@ interface CampoHistoria {
             </p>
           </div>
           <div>
-            <span class="etiqueta">Médico ID</span>
-            <p>{{ consulta()?.medico_id }}</p>
+            <span class="etiqueta">Médico</span>
+            <p>{{ consulta()?.medico_nombre || '—' }}</p>
           </div>
         </section>
 
