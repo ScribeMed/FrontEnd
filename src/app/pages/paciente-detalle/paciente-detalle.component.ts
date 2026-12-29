@@ -4,6 +4,7 @@ import { ActivatedRoute, RouterLink } from '@angular/router';
 import { PacienteService, Patient, PatientConsulta } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
 import { mensajeDeError } from '../../shared/errores';
+import { estadoConsultaTexto } from '../../shared/estados';
 
 @Component({
   selector: 'app-paciente-detalle',
@@ -85,7 +86,7 @@ import { mensajeDeError } from '../../shared/errores';
                       </td>
                       <td>
                         <span class="badge" [class]="'badge ' + c.status">
-                          {{ c.status }}
+                          {{ estadoTexto(c.status) }}
                         </span>
                       </td>
                       <td class="preview">
@@ -203,6 +204,11 @@ import { mensajeDeError } from '../../shared/errores';
         background: var(--warning-100);
         color: var(--warning-700);
       }
+      /* HU18 esc.2: estado "Error en el procesamiento" */
+      .badge.error_procesamiento {
+        background: var(--danger-100);
+        color: var(--danger-700);
+      }
       .badge.revision {
         background: var(--accent-100);
         color: var(--accent-600);
@@ -234,6 +240,9 @@ export class PacienteDetalleComponent {
   readonly consultas = signal<PatientConsulta[]>([]);
   readonly loading = signal(true);
   readonly error = signal<string | null>(null);
+
+  /** HU18: texto de estado literal ("Error en el procesamiento"). */
+  readonly estadoTexto = estadoConsultaTexto;
 
   constructor() {
     void this.load(Number(this.route.snapshot.paramMap.get('id')));

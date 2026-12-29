@@ -11,6 +11,7 @@ import {
 } from '../../core/consulta.service';
 import { IconComponent } from '../../shared/icon.component';
 import { mensajeDeError } from '../../shared/errores';
+import { estadoConsultaTexto } from '../../shared/estados';
 import {
   contarEntidades,
   highlightedHtml as resaltarTranscripcion,
@@ -81,7 +82,7 @@ interface CampoHistoria {
             <span class="etiqueta">Estado</span>
             <p>
               <span class="badge" [class]="'badge ' + (consulta()?.status ?? '')">
-                {{ consulta()?.status }}
+                {{ estadoTexto(consulta()?.status) }}
               </span>
             </p>
           </div>
@@ -278,6 +279,10 @@ interface CampoHistoria {
               <div class="historia">
                 @for (campo of campos(); track campo.key) {
                   @if (campo.visible) {
+                    @if (campo.key === 'motivo_consulta') {
+                      <!-- H13 (HU10): rotulo de grupo exigido por el criterio -->
+                      <h3 class="grupo-titulo">Anamnesis</h3>
+                    }
                     <div class="campo" [class.alergias]="campo.key === 'alergias'">
                       <span class="etiqueta">{{ campo.label }}</span>
                       @if (editingField() === campo.key) {
@@ -605,6 +610,11 @@ interface CampoHistoria {
       .badge.pendiente {
         background: var(--warning-100);
         color: var(--warning-700);
+      }
+      /* HU18 esc.2: estado "Error en el procesamiento" */
+      .badge.error_procesamiento {
+        background: var(--danger-100);
+        color: var(--danger-700);
       }
       .badge.revision {
         background: var(--accent-100);
@@ -1215,6 +1225,9 @@ export class ConsultaDetalleComponent {
     ];
   });
 
+  /** HU18: texto de estado literal ("Error en el procesamiento"). */
+  readonly estadoTexto = estadoConsultaTexto;
+
   constructor() {
     void this.load();
   }
@@ -1442,6 +1455,8 @@ export class ConsultaDetalleComponent {
     } catch (err: any) {
       // HU12: sin conexion, guarda localmente para sincronizar despues
       if (err?.status === 0) {
+        // H4: solo se afirma el guardado local si ocurrio realmente
+        let guardadoLocal = false;
         try {
           localStorage.setItem(
             `scribemed_pendiente_${h.historia_id}`,
@@ -1452,11 +1467,15 @@ export class ConsultaDetalleComponent {
               guardado_en: new Date().toISOString(),
             })
           );
+          guardadoLocal = true;
         } catch {
-          // localStorage lleno o bloqueado: no empeora el mensaje
+          // localStorage lleno o bloqueado (H4): no se registra pendiente
+          guardadoLocal = false;
         }
         this.confirmError.set(
-          'Error de red: La historia se ha guardado localmente, intente sincronizar más tarde'
+          guardadoLocal
+            ? 'Error de red: La historia se ha guardado localmente, intente sincronizar más tarde'
+            : 'Error de red: no se pudo guardar la historia ni localmente, verifique su conexión e intente nuevamente'
         );
       } else {
         this.confirmError.set(

@@ -6,6 +6,7 @@ import { Consulta, ConsultaService } from '../../core/consulta.service';
 import { PacienteService, Patient } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
 import { mensajeDeError } from '../../shared/errores';
+import { estadoConsultaTexto } from '../../shared/estados';
 
 @Component({
   selector: 'app-dashboard',
@@ -105,7 +106,7 @@ import { mensajeDeError } from '../../shared/errores';
                       <td class="mono">#{{ c.id }}</td>
                       <td>{{ c.created_at | date: 'dd/MM HH:mm' }}</td>
                       <td>
-                        <span class="badge" [class]="'badge ' + c.status">{{ c.status }}</span>
+                        <span class="badge" [class]="'badge ' + c.status">{{ estadoTexto(c.status) }}</span>
                       </td>
                       <td class="right">
                         <a class="link" [routerLink]="['/consultas', c.id]">Abrir →</a>
@@ -275,6 +276,11 @@ import { mensajeDeError } from '../../shared/errores';
         background: var(--warning-100);
         color: var(--warning-700);
       }
+      /* HU18 esc.2: estado "Error en el procesamiento" */
+      .badge.error_procesamiento {
+        background: var(--danger-100);
+        color: var(--danger-700);
+      }
       .badge.revision {
         background: var(--accent-100);
         color: var(--accent-600);
@@ -316,6 +322,9 @@ export class DashboardComponent {
   readonly syncError = signal<string | null>(null);
 
   private readonly pacientes = signal<Map<number, Patient>>(new Map());
+
+  /** HU18: texto de estado literal ("Error en el procesamiento"). */
+  readonly estadoTexto = estadoConsultaTexto;
 
   constructor() {
     void this.load();

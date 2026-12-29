@@ -582,11 +582,12 @@ export class AdminComponent {
   readonly usuarioMsg = signal<string | null>(null);
   readonly usuarioError = signal<string | null>(null);
 
-  /** HU29: sin historias/consultas en el periodo no se generan indicadores. */
+  /** HU29 (H7): el criterio es un periodo sin historias clínicas procesadas
+   *  (no exige también consultas en cero). */
   readonly sinDatos = computed(() => {
     const m = this.m();
     if (!m || !this.periodoAplicado()) return false;
-    return m.volumen.consultas === 0 && m.volumen.historias === 0;
+    return m.volumen.historias === 0;
   });
 
   /** HU24: consulta el log en el servidor con el rango seleccionado. */

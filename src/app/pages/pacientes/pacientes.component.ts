@@ -1,5 +1,5 @@
 ﻿import { Component, computed, inject, signal } from '@angular/core';
-import { RouterLink } from '@angular/router';
+import { Router, RouterLink } from '@angular/router';
 import { FormsModule } from '@angular/forms';
 import { PacienteService, Patient } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
@@ -205,6 +205,7 @@ import { mensajeDeError } from '../../shared/errores';
 })
 export class PacientesComponent {
   private readonly pacientes = inject(PacienteService);
+  private readonly router = inject(Router);
 
   readonly query = signal('');
   readonly loading = signal(true);
@@ -238,9 +239,17 @@ export class PacientesComponent {
     void this.load();
   }
 
-  /** HU14: la búsqueda se confirma con Enter y muestra la tabla filtrada. */
+  /** HU14 (H3): Enter confirma la búsqueda; con coincidencia única abre la
+   *  ficha con la tabla de consultas del paciente; sin coincidencias se
+   *  conserva el literal de "sin resultados". */
   buscar(): void {
-    this.query.set(this.query().trim());
+    const q = this.query().trim();
+    this.query.set(q);
+    if (!q) return;
+    const coincidencias = this.filtered();
+    if (coincidencias.length === 1) {
+      void this.router.navigate(['/pacientes', coincidencias[0].id]);
+    }
   }
 
   private async load(): Promise<void> {

@@ -427,6 +427,13 @@ test('lista de pacientes con buscador en vivo', async ({ page, request }) => {
   await expect(
     page.getByText(/No se encontraron consultas previas para el criterio de búsqueda ingresado/)
   ).toBeVisible();
+
+  // HU14 (H3): Enter con coincidencia única abre la ficha del paciente
+  // con la tabla de sus consultas pertenecientes
+  await search.fill('12345678');
+  await search.press('Enter');
+  await expect(page).toHaveURL(/\/pacientes\/\d+/);
+  await expect(page.locator('h3', { hasText: 'Consultas (' })).toBeVisible();
 });
 
 test('paciente existente admite una segunda consulta y el panel agrupa por paciente', async ({
