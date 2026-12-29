@@ -30,7 +30,7 @@ import { mensajeDeError } from '../../shared/errores';
       @if (loading()) {
         <div class="card center"><div class="spinner"></div><p class="muted">Cargando métricas...</p></div>
       } @else if (error()) {
-        <div class="card"><p class="error">{{ error() }}</p></div>
+        <div class="card"><p class="error" role="alert">{{ error() }}</p></div>
       } @else if (m()) {
         <!-- HU29: periodo de analisis (seleccionar periodo + Consultar) -->
         <section class="card filtros">
@@ -240,7 +240,7 @@ import { mensajeDeError } from '../../shared/errores';
             <p class="ok">{{ configMsg() }}</p>
           }
           @if (configError()) {
-            <p class="error">{{ configError() }}</p>
+            <p class="error" role="alert">{{ configError() }}</p>
           }
         </section>
 
@@ -298,7 +298,7 @@ import { mensajeDeError } from '../../shared/errores';
             <p class="ok">{{ usuarioMsg() }}</p>
           }
           @if (usuarioError()) {
-            <p class="error">{{ usuarioError() }}</p>
+            <p class="error" role="alert">{{ usuarioError() }}</p>
           }
           @if (usuarios().length > 0) {
             <div class="table-wrap">

@@ -62,7 +62,7 @@ import { IconComponent } from '../../shared/icon.component';
         </label>
 
         @if (error()) {
-          <p class="error alert-error">
+          <p class="error alert-error" role="alert">
             <app-icon name="error" [size]="16" /> {{ error() }}
           </p>
         }

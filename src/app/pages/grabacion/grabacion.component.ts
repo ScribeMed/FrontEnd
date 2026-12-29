@@ -273,7 +273,7 @@ const PASOS = [
             }
             <p class="transcript" [innerHTML]="highlightedHtml()"></p>
           } @else {
-            <p class="error">No se obtuvo transcripción.</p>
+            <p class="error" role="alert">No se obtuvo transcripción.</p>
             @if (audioBlob()) {
               <!-- HU19: reintento de la etapa fallida conservando lo previo -->
               <div class="controls">
@@ -321,7 +321,7 @@ const PASOS = [
             <app-icon name="error" [size]="22" />
             Error en el procesamiento
           </h2>
-          <p class="error alert-error">{{ error() }}</p>
+          <p class="error alert-error" role="alert">{{ error() }}</p>
           <div class="controls">
             <button class="btn btn-ia" (click)="generateHistoria()">
               <app-icon name="refresh" [size]="18" />
@@ -434,7 +434,7 @@ const PASOS = [
       }
 
       @if (error() && step() !== 'error') {
-        <p class="error alert-error">
+        <p class="error alert-error" role="alert">
           <app-icon name="error" [size]="16" /> {{ error() }}
         </p>
       }

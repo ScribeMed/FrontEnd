@@ -20,7 +20,7 @@ import { mensajeDeError } from '../../shared/errores';
       @if (loading()) {
         <div class="card center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
       } @else if (error()) {
-        <div class="card"><p class="error">{{ error() }}</p></div>
+        <div class="card"><p class="error" role="alert">{{ error() }}</p></div>
       } @else if (patient()) {
         <section class="card ficha">
           <div class="ficha-cabecera">

@@ -44,7 +44,7 @@ import { mensajeDeError } from '../../shared/errores';
         <p class="ok">{{ syncMsg() }}</p>
       }
       @if (syncError()) {
-        <p class="error">{{ syncError() }}</p>
+        <p class="error" role="alert">{{ syncError() }}</p>
       }
 
       <section class="acciones">
@@ -69,7 +69,7 @@ import { mensajeDeError } from '../../shared/errores';
         @if (loading()) {
           <div class="center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
         } @else if (error()) {
-          <p class="error">{{ error() }}</p>
+          <p class="error" role="alert">{{ error() }}</p>
         } @else if (consultas().length === 0) {
           <p class="empty">Todavía no hay consultas. Empieza con una nueva.</p>
         } @else {

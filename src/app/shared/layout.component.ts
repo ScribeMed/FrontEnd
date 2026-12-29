@@ -25,6 +25,8 @@ const TITULOS: [RegExp, string][] = [
   imports: [RouterOutlet, RouterLink, RouterLinkActive, IconComponent],
   template: `
     <div class="shell" [class.open]="drawer()">
+      <!-- WCAG 2.4.1: saltar bloques — enlace visible solo con teclado -->
+      <a class="skip-link" href="#contenido-principal">Saltar al contenido principal</a>
       <aside class="sidebar" aria-label="Navegación principal">
         <a class="brand" routerLink="/dashboard" (click)="onBrandClick($event)">
           <span class="brand-mark">
@@ -104,7 +106,7 @@ const TITULOS: [RegExp, string][] = [
           <h1 class="topbar-title">{{ titulo() }}</h1>
         </header>
 
-        <main class="content">
+        <main class="content" id="contenido-principal" tabindex="-1">
           <router-outlet />
         </main>
       </div>
@@ -115,6 +117,22 @@ const TITULOS: [RegExp, string][] = [
       :host {
         display: block;
         min-height: 100vh;
+      }
+      /* WCAG 2.4.1: skip-link oculto hasta que recibe foco de teclado */
+      .skip-link {
+        position: absolute;
+        left: -9999px;
+        top: 0;
+        z-index: 60;
+        padding: 0.6rem 1rem;
+        background: var(--primary-700);
+        color: #fff;
+        font-weight: 600;
+        border-radius: 0 0 var(--r-sm) 0;
+        text-decoration: none;
+      }
+      .skip-link:focus {
+        left: 0;
       }
       .shell {
         display: flex;

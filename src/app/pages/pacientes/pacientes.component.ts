@@ -43,7 +43,7 @@ import { mensajeDeError } from '../../shared/errores';
         @if (loading()) {
           <div class="center"><div class="spinner"></div><p class="muted">Cargando...</p></div>
         } @else if (error()) {
-          <p class="error">{{ error() }}</p>
+          <p class="error" role="alert">{{ error() }}</p>
         } @else if (filtered().length === 0) {
           <p class="empty">
             @if (query()) {
