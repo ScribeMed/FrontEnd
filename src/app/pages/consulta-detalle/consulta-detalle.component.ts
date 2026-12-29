@@ -12,6 +12,9 @@ import {
 import { IconComponent } from '../../shared/icon.component';
 import { mensajeDeError } from '../../shared/errores';
 import { estadoConsultaTexto } from '../../shared/estados';
+import { MSG_HISTORIA_GUARDADA } from '../../shared/mensajes';
+import { descargarBlob } from '../../shared/descarga';
+import { eliminarPendiente, guardarPendiente } from '../../shared/pendientes';
 import {
   contarEntidades,
   highlightedHtml as resaltarTranscripcion,
@@ -1449,29 +1452,19 @@ export class ConsultaDetalleComponent {
         secciones_revisadas: r.secciones_revisadas,
       });
       // HU12: si habia un pendiente local de esta historia, se sincronizo
-      localStorage.removeItem(`scribemed_pendiente_${h.historia_id}`);
+      eliminarPendiente(h.historia_id);
       // HU12: literal exacto del criterio de aceptacion de la tesis
-      this.confirmMsg.set('Historia clínica guardada con éxito');
+      this.confirmMsg.set(MSG_HISTORIA_GUARDADA);
     } catch (err: any) {
       // HU12: sin conexion, guarda localmente para sincronizar despues
       if (err?.status === 0) {
         // H4: solo se afirma el guardado local si ocurrio realmente
-        let guardadoLocal = false;
-        try {
-          localStorage.setItem(
-            `scribemed_pendiente_${h.historia_id}`,
-            JSON.stringify({
-              historia_id: h.historia_id,
-              consulta_id: h.consulta_id,
-              secciones_revisadas: this.secciones(),
-              guardado_en: new Date().toISOString(),
-            })
-          );
-          guardadoLocal = true;
-        } catch {
-          // localStorage lleno o bloqueado (H4): no se registra pendiente
-          guardadoLocal = false;
-        }
+        const guardadoLocal = guardarPendiente({
+          historia_id: h.historia_id,
+          consulta_id: h.consulta_id,
+          secciones_revisadas: this.secciones(),
+          guardado_en: new Date().toISOString(),
+        });
         this.confirmError.set(
           guardadoLocal
             ? 'Error de red: La historia se ha guardado localmente, intente sincronizar más tarde'
@@ -1516,14 +1509,7 @@ export class ConsultaDetalleComponent {
     }
     try {
       const blob = new Blob([texto], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `historia_consulta_${this.consultaId}_fhir.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      URL.revokeObjectURL(url);
+      descargarBlob(blob, `historia_consulta_${this.consultaId}_fhir.json`);
       this.fhirError.set(null);
     } catch {
       this.fhirError.set('No fue posible generar el archivo JSON');

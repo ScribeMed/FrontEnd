@@ -3,6 +3,11 @@ import { HttpClient } from '@angular/common/http';
 import { firstValueFrom } from 'rxjs';
 import { environment } from '../../environments/environment';
 import { AuthService } from './auth.service';
+import { descargarBlob } from '../shared/descarga';
+
+/** B9: timeouts nombrados de la API (ms) — sin numeros magicos. */
+const TIMEOUT_GENERACION_MS = 300_000; // RAG + Qwen2.5 (puede recargar el modelo)
+const TIMEOUT_BACKUP_MS = 120_000; // respaldo puntual a Google Drive
 
 export interface Consulta {
   id: number;
@@ -169,7 +174,7 @@ export class ConsultaService {
       this.http.post<HistoriaGenerada>(
         `${environment.apiUrl}/consultas/${consultaId}/historia`,
         {},
-        { headers: this.headers, timeout: 300_000 }
+        { headers: this.headers, timeout: TIMEOUT_GENERACION_MS }
       )
     );
   }
@@ -254,14 +259,7 @@ export class ConsultaService {
     );
 
     // Extrae el nombre sugerido por el backend si existe
-    const url = URL.createObjectURL(blob);
-    const a = document.createElement('a');
-    a.href = url;
-    a.download = `historia_consulta_${consultaId}.pdf`;
-    document.body.appendChild(a);
-    a.click();
-    a.remove();
-    URL.revokeObjectURL(url);
+    descargarBlob(blob, `historia_consulta_${consultaId}.pdf`);
   }
 
   /** Sube el PDF a Google Drive. Devuelve 503 si no esta configurado. */
@@ -272,7 +270,7 @@ export class ConsultaService {
       this.http.post<{ ok: boolean; detail: string; file: Record<string, string> | null }>(
         `${environment.apiUrl}/consultas/${consultaId}/backup`,
         {},
-        { headers: this.headers, timeout: 120_000 }
+        { headers: this.headers, timeout: TIMEOUT_BACKUP_MS }
       )
     );
   }

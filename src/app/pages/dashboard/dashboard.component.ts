@@ -7,6 +7,8 @@ import { PacienteService, Patient } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
 import { mensajeDeError } from '../../shared/errores';
 import { estadoConsultaTexto } from '../../shared/estados';
+import { MSG_HISTORIA_GUARDADA } from '../../shared/mensajes';
+import { eliminarPendiente, leerPendientes, PendienteLocal } from '../../shared/pendientes';
 
 @Component({
   selector: 'app-dashboard',
@@ -309,14 +311,7 @@ export class DashboardComponent {
   readonly avisoPermiso = signal<string | null>(null);
 
   // HU27: registros guardados sin red que esperan sincronizacion (EP-03)
-  readonly pendientes = signal<
-    {
-      historia_id: number;
-      consulta_id: number;
-      secciones_revisadas: Record<string, boolean>;
-      guardado_en: string;
-    }[]
-  >([]);
+  readonly pendientes = signal<PendienteLocal[]>([]);
   readonly syncing = signal(false);
   readonly syncMsg = signal<string | null>(null);
   readonly syncError = signal<string | null>(null);
@@ -343,24 +338,7 @@ export class DashboardComponent {
 
   /** HU27: lee los pendientes locales (claves scribemed_pendiente_*). */
   private cargarPendientes(): void {
-    const items: {
-      historia_id: number;
-      consulta_id: number;
-      secciones_revisadas: Record<string, boolean>;
-      guardado_en: string;
-    }[] = [];
-    try {
-      for (let i = 0; i < localStorage.length; i++) {
-        const key = localStorage.key(i);
-        if (!key || !key.startsWith('scribemed_pendiente_')) continue;
-        const raw = localStorage.getItem(key);
-        if (!raw) continue;
-        items.push(JSON.parse(raw));
-      }
-    } catch {
-      // localStorage inaccesible: no bloquea el panel
-    }
-    this.pendientes.set(items);
+    this.pendientes.set(leerPendientes());
   }
 
   /** HU27: reenvia los pendientes a la base de datos. */
@@ -375,7 +353,7 @@ export class DashboardComponent {
           p.historia_id,
           p.secciones_revisadas
         );
-        localStorage.removeItem(`scribemed_pendiente_${p.historia_id}`);
+        eliminarPendiente(p.historia_id);
       } catch {
         fallos++;
       }
@@ -388,7 +366,7 @@ export class DashboardComponent {
       );
     } else {
       // misma operacion que HU12: se confirmo la historia en el servidor
-      this.syncMsg.set('Historia clínica guardada con éxito');
+      this.syncMsg.set(MSG_HISTORIA_GUARDADA);
     }
   }
 

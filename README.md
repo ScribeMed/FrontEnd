@@ -18,7 +18,7 @@ npm start          # http://localhost:4200
 
 ```powershell
 npx ng build              # build de producción
-npx playwright test       # E2E (5 pruebas; requiere API + ng serve)
+npx playwright test       # E2E (8 pruebas: 5 funcionales + 3 accesibilidad; requiere API + ng serve)
 ```
 
 ## Estructura
@@ -43,7 +43,10 @@ FrontEnd/src/app/
 │   └── admin/               # Panel admin: metricas, auditoria, configuracion (HU23/24/25/29/30)
 ├── shared/
 │   ├── icon.component.ts    # Iconos Material Symbols
-│   └── layout.component.ts  # Shell con sidebar responsive
+│   ├── layout.component.ts  # Shell con sidebar responsive
+│   ├── errores.ts           # Traduccion de errores de API a mensajes
+│   ├── estados.ts           # Textos de estado de consulta (HU18)
+│   └── resaltado.ts         # Resaltado de entidades en la transcripcion (HU07)
 ├── app.routes.ts            # Rutas (lazy loading + guards)
 └── app.config.ts            # Providers (router, HttpClient)
 ```

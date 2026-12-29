@@ -79,7 +79,7 @@ const TITULOS: [RegExp, string][] = [
             <span class="avatar">{{ inicial() }}</span>
             <span class="who-txt">
               <strong>{{ auth.user()?.username }}</strong>
-              <small>{{ rolNombre }}</small>
+              <small>{{ rolNombre() }}</small>
             </span>
           </div>
           <button class="salir" (click)="auth.logout()">

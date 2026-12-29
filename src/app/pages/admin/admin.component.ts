@@ -11,6 +11,7 @@ import {
 import { AuthService } from '../../core/auth.service';
 import { IconComponent } from '../../shared/icon.component';
 import { mensajeDeError } from '../../shared/errores';
+import { PAGE_SIZE } from '../../shared/paginacion';
 
 @Component({
   selector: 'app-admin',
@@ -532,7 +533,7 @@ export class AdminComponent {
   readonly accesos = signal<AccessEntry[]>([]);
 
   // M6 (UX): paginacion en bloques de 50 (accesos y usuarios pueden ser cientos)
-  readonly pageSize = 50;
+  readonly pageSize = PAGE_SIZE;
   readonly accesosVisible = signal(this.pageSize);
   readonly usuariosVisible = signal(this.pageSize);
   readonly accesosPaginados = computed(() => this.accesos().slice(0, this.accesosVisible()));

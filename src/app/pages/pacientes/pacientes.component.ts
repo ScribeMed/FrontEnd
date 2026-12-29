@@ -4,6 +4,7 @@ import { FormsModule } from '@angular/forms';
 import { PacienteService, Patient } from '../../core/paciente.service';
 import { IconComponent } from '../../shared/icon.component';
 import { mensajeDeError } from '../../shared/errores';
+import { PAGE_SIZE } from '../../shared/paginacion';
 
 @Component({
   selector: 'app-pacientes',
@@ -225,7 +226,7 @@ export class PacientesComponent {
   });
 
   /** M6 (UX): la tabla se pagina en bloques de 50; lo mas reciente primero. */
-  readonly pageSize = 50;
+  readonly pageSize = PAGE_SIZE;
   readonly visible = signal(this.pageSize);
   readonly paginados = computed(() =>
     [...this.filtered()].reverse().slice(0, this.visible())
