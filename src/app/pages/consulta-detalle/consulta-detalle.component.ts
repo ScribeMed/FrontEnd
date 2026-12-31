@@ -417,7 +417,7 @@ interface CampoHistoria {
                     Guardar como borrador
                   </button>
                   @if (historia()!.status === 'confirmada') {
-                    <span class="badge estructurada">historia confirmada</span>
+                    <span class="badge confirmada">historia confirmada</span>
                   }
                   <!-- HU26: si hay borrador local sin confirmar, permite restaurarlo -->
                   @if (borradorDisponible() && historia()!.status !== 'confirmada') {
@@ -513,7 +513,9 @@ interface CampoHistoria {
                     <div class="audit-entrada">
                       <span class="etiqueta">
                         {{ entrada.created_at | date: 'dd/MM/yyyy HH:mm' }}
-                        @if (entrada.user_id !== null) {
+                        @if (entrada.username) {
+                          · {{ entrada.username }}
+                        } @else if (entrada.user_id !== null) {
                           · usuario #{{ entrada.user_id }}
                         }
                       </span>
@@ -1453,6 +1455,9 @@ export class ConsultaDetalleComponent {
       });
       // HU12: si habia un pendiente local de esta historia, se sincronizo
       eliminarPendiente(h.historia_id);
+      // Cierre: al confirmar ya no hay borrador pendiente de restaurar
+      localStorage.removeItem(`scribemed_borrador_${h.historia_id}`);
+      this.borradorDisponible.set(false);
       // HU12: literal exacto del criterio de aceptacion de la tesis
       this.confirmMsg.set(MSG_HISTORIA_GUARDADA);
     } catch (err: any) {

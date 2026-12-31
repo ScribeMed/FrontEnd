@@ -225,11 +225,13 @@ export class PacientesComponent {
     );
   });
 
-  /** M6 (UX): la tabla se pagina en bloques de 50; lo mas reciente primero. */
+  /** M6 (UX): la tabla se pagina en bloques de 50; lo mas reciente primero.
+   *  El backend ya devuelve id descendente, por lo que invertir la lista
+   *  dejaba los pacientes mas antiguos arriba. */
   readonly pageSize = PAGE_SIZE;
   readonly visible = signal(this.pageSize);
   readonly paginados = computed(() =>
-    [...this.filtered()].reverse().slice(0, this.visible())
+    this.filtered().slice(0, this.visible())
   );
 
   mostrarMas(): void {

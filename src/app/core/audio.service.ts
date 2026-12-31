@@ -63,6 +63,21 @@ export class AudioService {
   }
 
   reset(): void {
+    // Libera el microfono si la grabacion quedo activa: reset() se llama
+    // al salir de la pantalla (volver, cancelar, navegar desde el sidebar);
+    // sin esto los tracks seguian capturando en segundo plano.
+    const recorder = this.mediaRecorder;
+    if (recorder) {
+      if (recorder.state !== 'inactive') {
+        try {
+          recorder.stop();
+        } catch {
+          // el recorder ya se detuvo entre medias
+        }
+      }
+      recorder.stream.getTracks().forEach((track) => track.stop());
+      this.mediaRecorder = null;
+    }
     this.chunks = [];
     this.elapsedSeconds.set(0);
     this.state.set('idle');

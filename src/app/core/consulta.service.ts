@@ -72,6 +72,7 @@ export interface AuditEntry {
   id: number;
   historia_id: number;
   user_id: number | null;
+  username?: string | null;
   diff: Record<string, { antes: unknown; despues: unknown }>;
   created_at: string;
 }

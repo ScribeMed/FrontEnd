@@ -2,6 +2,7 @@ import { Component, computed, inject, signal } from '@angular/core';
 import { NavigationEnd, Router, RouterLink, RouterLinkActive, RouterOutlet } from '@angular/router';
 import { filter } from 'rxjs';
 import { AuthService } from '../core/auth.service';
+import { AudioService } from '../core/audio.service';
 import { IconComponent } from './icon.component';
 
 /** Título de la barra superior según la ruta activa. */
@@ -9,7 +10,8 @@ const TITULOS: [RegExp, string][] = [
   [/^\/dashboard/, 'Panel'],
   [/^\/grabacion/, 'Nueva consulta'],
   [/^\/pacientes\/\d+/, 'Historial del paciente'],
-  [/^\/pacientes/, 'Pacientes'],
+  // M4: el topbar refleja el titulo real de la vista (HU14), no "Pacientes"
+  [/^\/pacientes/, 'Historial de Consultas'],
   [/^\/consultas\//, 'Consulta clínica'],
   [/^\/admin/, 'Administración'],
 ];
@@ -58,7 +60,11 @@ const TITULOS: [RegExp, string][] = [
             <app-icon name="dashboard" [size]="20" />
             <span>Panel</span>
           </a>
-          <a routerLink="/grabacion" routerLinkActive="active" (click)="cerrarDrawer()">
+          <a
+            routerLink="/grabacion"
+            routerLinkActive="active"
+            (click)="navegarDesdeMenu($event, '/grabacion')"
+          >
             <app-icon name="mic" [size]="20" />
             <span>Nueva consulta</span>
           </a>
@@ -82,7 +88,7 @@ const TITULOS: [RegExp, string][] = [
               <small>{{ rolNombre() }}</small>
             </span>
           </div>
-          <button class="salir" (click)="auth.logout()">
+          <button class="salir" (click)="salir()">
             <app-icon name="logout" [size]="18" />
             <span>Salir</span>
           </button>
@@ -385,6 +391,7 @@ const TITULOS: [RegExp, string][] = [
 export class LayoutComponent {
   readonly auth = inject(AuthService);
   private readonly router = inject(Router);
+  private readonly audio = inject(AudioService);
 
   readonly drawer = signal(false);
   private readonly ruta = signal(this.router.url);
@@ -414,6 +421,43 @@ export class LayoutComponent {
 
   cerrarDrawer(): void {
     this.drawer.set(false);
+  }
+
+  /** True mientras el microfono esta capturando (grabando o en pausa). */
+  private get grabando(): boolean {
+    const s = this.audio.state();
+    return s === 'recording' || s === 'paused';
+  }
+
+  /**
+   * Navegacion del sidebar con grabacion en curso: pide confirmacion antes
+   * de abandonar la captura y libera el microfono si se acepta.
+   */
+  navegarDesdeMenu(e: Event, _ruta: string): void {
+    this.cerrarDrawer();
+    if (!this.grabando) return;
+    const seguro = window.confirm(
+      'Hay una grabación en curso. Se abandonará y la consulta quedará pendiente. ¿Continuar?'
+    );
+    if (!seguro) {
+      e.preventDefault();
+      e.stopPropagation();
+      return;
+    }
+    this.audio.reset();
+  }
+
+  /** Salir con grabacion en curso: confirmar y liberar el microfono. */
+  salir(): void {
+    this.cerrarDrawer();
+    if (this.grabando) {
+      const seguro = window.confirm(
+        'Hay una grabación en curso. Se abandonará y la consulta quedará pendiente. ¿Salir?'
+      );
+      if (!seguro) return;
+      this.audio.reset();
+    }
+    this.auth.logout();
   }
 
   /** G4: con el cajón abierto la marca solo cierra el menú (evita navegar sin querer). */

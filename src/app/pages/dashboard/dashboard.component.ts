@@ -119,6 +119,14 @@ import { eliminarPendiente, leerPendientes, PendienteLocal } from '../../shared/
               </tbody>
             </table>
           </div>
+          @if (ocultas() > 0) {
+            <!-- El panel resume las 8 ultimas; el resto vive en el historial -->
+            <div class="lista-pie">
+              <a class="link" routerLink="/pacientes">
+                Ver todas las consultas →
+              </a>
+            </div>
+          }
         }
       </section>
     </div>
@@ -228,6 +236,11 @@ import { eliminarPendiente, leerPendientes, PendienteLocal } from '../../shared/
       .lista-head .muted {
         font-weight: 400;
         font-size: var(--fs-sm);
+      }
+      .lista-pie {
+        display: flex;
+        justify-content: flex-end;
+        margin-top: var(--sp-3);
       }
 
       tr.grupo td {
@@ -375,13 +388,20 @@ export class DashboardComponent {
     return p ? `${p.last_name}, ${p.first_name}` : `#${patientId}`;
   }
 
+  /** Ultimas 8 consultas: el resto se ve desde el historial de pacientes. */
+  readonly consultasVisibles = computed(() => this.consultas().slice(0, 8));
+  /** Cuantas consultas quedan fuera del resumen del panel. */
+  readonly ocultas = computed(() =>
+    Math.max(0, this.consultas().length - this.consultasVisibles().length)
+  );
+
   /** Consultas agrupadas por paciente (mas reciente primero). */
   readonly grupos = computed(() => {
     const mapa = new Map<
       number,
       { patientId: number; nombre: string; consultas: Consulta[] }
     >();
-    for (const c of this.consultas()) {
+    for (const c of this.consultasVisibles()) {
       let g = mapa.get(c.patient_id);
       if (!g) {
         g = {
@@ -402,7 +422,7 @@ export class DashboardComponent {
       this.pacientes.set(new Map(pacientes.map((p) => [p.id, p])));
 
       const consultas = await this.consultaService.list();
-      this.consultas.set(consultas.slice(0, 8));
+      this.consultas.set(consultas);
     } catch (err: any) {
       this.error.set(mensajeDeError(err, 'No se pudo cargar el panel'));
     } finally {

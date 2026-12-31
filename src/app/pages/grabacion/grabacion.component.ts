@@ -125,6 +125,15 @@ const PASOS = [
                 <app-icon name="arrow_forward" [size]="18" />
                 Continuar
               </button>
+              <button
+                type="button"
+                class="btn-ghost"
+                (click)="goBack()"
+                [disabled]="busy()"
+              >
+                <app-icon name="arrow_back" [size]="18" />
+                Volver al panel
+              </button>
               @if (pacienteExistente()) {
                 <button
                   type="button"
@@ -252,26 +261,86 @@ const PASOS = [
             Transcripción + entidades detectadas
           </h2>
           @if (transcription()) {
-            @if (entities().length > 0) {
-              <div class="legend">
-                @for (item of legend(); track item.label) {
-                  <span class="chip" [class]="'chip ent-' + item.label.toLowerCase()">
-                    {{ item.name }}: {{ item.count }}
-                  </span>
+            @if (editandoTranscripcion()) {
+              <!-- R01: correccion manual de la transcripcion en el paso 4 -->
+              <div class="edicion-transcripcion">
+                <textarea
+                  rows="8"
+                  [value]="transcripcionDraft()"
+                  (input)="transcripcionDraft.set($any($event.target).value)"
+                  aria-label="Corregir transcripción"
+                ></textarea>
+                <div class="edit-acciones">
+                  <button
+                    class="btn"
+                    (click)="guardarTranscripcion()"
+                    [disabled]="transcripcionSaving() || !transcripcionDraft().trim()"
+                  >
+                    {{ transcripcionSaving() ? 'Aplicando...' : 'Aplicar' }}
+                  </button>
+                  <button
+                    class="btn btn-ghost"
+                    (click)="cancelarTranscripcion()"
+                    [disabled]="transcripcionSaving()"
+                  >
+                    Cancelar
+                  </button>
+                </div>
+                @if (transcripcionError()) {
+                  <p class="error" role="alert">{{ transcripcionError() }}</p>
                 }
               </div>
             } @else {
-              <!-- HU06: literal del criterio; el flujo continua igual -->
-              <p class="muted">0 entidades detectadas</p>
+              <div class="acciones-transcripcion">
+                <button class="btn btn-ghost" (click)="editarTranscripcion()">
+                  <app-icon name="edit" [size]="18" />
+                  Editar transcripción
+                </button>
+              </div>
+              @if (bajaConfianzaAsr()) {
+                <!-- HU22 senal 1: ASR por debajo del umbral -->
+                <p class="aviso aviso-icono">
+                  <app-icon name="warning" [size]="18" [fill]="true" />
+                  Confianza baja de la transcripción (ASR). Revise el
+                  texto antes de generar la historia.
+                </p>
+              }
+              @if (entities().length > 0) {
+                <div class="legend">
+                  @for (item of legend(); track item.label) {
+                    <span class="chip" [class]="'chip ent-' + item.label.toLowerCase()">
+                      {{ item.name }}: {{ item.count }}
+                    </span>
+                  }
+                </div>
+              } @else {
+                <!-- HU06: literal del criterio; el flujo continua igual -->
+                <p class="muted">0 entidades detectadas</p>
+              }
+              @if (entidadesBajas().length > 0) {
+                <!-- HU22 senal 3: entidades del NER estadistico -->
+                <div class="legend bajas">
+                  <span class="etiqueta">
+                    <app-icon name="warning" [size]="15" />
+                    Baja confianza (revise):
+                  </span>
+                  @for (e of entidadesBajas(); track e.start + '-' + e.end) {
+                    <span class="chip chip-baja" [title]="e.label_name">
+                      <app-icon name="error" [size]="13" />
+                      {{ e.text }}
+                    </span>
+                  }
+                </div>
+              }
+              @if (!resaltadoOk()) {
+                <!-- HU07: posiciones invalidas -> texto plano + aviso -->
+                <p class="aviso aviso-icono">
+                  <app-icon name="warning" [size]="18" [fill]="true" />
+                  Resaltado no disponible temporalmente
+                </p>
+              }
+              <p class="transcript" [innerHTML]="highlightedHtml()"></p>
             }
-            @if (!resaltadoOk()) {
-              <!-- HU07: posiciones invalidas -> texto plano + aviso -->
-              <p class="aviso aviso-icono">
-                <app-icon name="warning" [size]="18" [fill]="true" />
-                Resaltado no disponible temporalmente
-              </p>
-            }
-            <p class="transcript" [innerHTML]="highlightedHtml()"></p>
           } @else {
             <p class="error" role="alert">No se obtuvo transcripción.</p>
             @if (audioBlob()) {
@@ -331,6 +400,10 @@ const PASOS = [
               <app-icon name="description" [size]="18" />
               Ver transcripción
             </button>
+            <button class="btn btn-ghost" (click)="irAlDetalle()">
+              <app-icon name="open_in_new" [size]="18" />
+              Abrir consulta
+            </button>
             <button class="btn btn-ghost" (click)="reset()">Nueva consulta</button>
           </div>
         </section>
@@ -349,6 +422,21 @@ const PASOS = [
               <span class="chip fhir">{{ item.label }}: {{ item.count }}</span>
             }
           </div>
+
+          @if (historia()!.contenido.dudas?.length) {
+            <!-- HU22 senal 2: dudas del LLM para revision manual -->
+            <div class="aviso aviso-icono">
+              <app-icon name="help" [size]="18" [fill]="true" />
+              <div>
+                <strong>Dudas detectadas — revisión manual:</strong>
+                <ul>
+                  @for (d of historia()!.contenido.dudas; track d) {
+                    <li>{{ d }}</li>
+                  }
+                </ul>
+              </div>
+            </div>
+          }
 
           <div class="historia">
             <div class="campo">
@@ -423,12 +511,17 @@ const PASOS = [
           }
 
           <div class="controls">
+            <!-- Fin del asistente: salida clara hacia la edicion/confirmacion -->
+            <button class="btn" (click)="irAlDetalle()">
+              <app-icon name="fact_check" [size]="18" />
+              Revisar, confirmar y exportar
+            </button>
             <button class="btn btn-ghost" (click)="step.set('resultado')">
               <app-icon name="record_voice_over" [size]="18" />
               Ver transcripción
             </button>
             <button class="btn btn-ghost" (click)="reset()">Nueva consulta</button>
-            <button class="btn" (click)="goBack()">Volver al panel</button>
+            <button class="btn btn-ghost" (click)="goBack()">Volver al panel</button>
           </div>
         </section>
       }
@@ -702,6 +795,60 @@ const PASOS = [
         margin-bottom: var(--sp-3);
         justify-content: center;
       }
+      /* HU22: leyenda de entidades de baja confianza */
+      .legend.bajas {
+        align-items: center;
+      }
+      .legend.bajas .etiqueta {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-1);
+        color: var(--warning-700, #b45309);
+        font-weight: 600;
+        font-size: var(--fs-sm);
+      }
+      .chip-baja {
+        display: inline-flex;
+        align-items: center;
+        gap: var(--sp-1);
+        background: var(--warning-100, #fef3c7);
+        border: 1px solid #fde68a;
+        color: var(--warning-700, #b45309);
+      }
+      .chip-baja .material-symbols-outlined {
+        font-size: 13px;
+      }
+      .ent-baja {
+        border-bottom: 2px dotted #d97706;
+      }
+
+      /* ── R01: edicion de la transcripcion en el paso 4 ───── */
+      .acciones-transcripcion {
+        display: flex;
+        justify-content: flex-end;
+        margin-bottom: var(--sp-3);
+      }
+      .edicion-transcripcion textarea {
+        width: 100%;
+        box-sizing: border-box;
+        background: var(--surface-alt);
+        border: 1px solid var(--line);
+        border-radius: var(--r-sm);
+        padding: var(--sp-3);
+        line-height: 1.8;
+        font: inherit;
+        color: var(--ink-900);
+        resize: vertical;
+      }
+      .edit-acciones {
+        display: flex;
+        gap: var(--sp-2);
+        justify-content: flex-end;
+        margin-top: var(--sp-2);
+      }
+      .edit-acciones .btn {
+        padding: 0.5rem 1.2rem;
+      }
       .ent {
         padding: 0.1rem 0.35rem;
         border-radius: 4px;
@@ -846,6 +993,14 @@ export class GrabacionComponent {
   readonly generating = signal(false);
   readonly historia = signal<HistoriaGenerada | null>(null);
 
+  /** R01: edicion manual de la transcripcion dentro del paso 4. */
+  readonly editandoTranscripcion = signal(false);
+  readonly transcripcionDraft = signal('');
+  readonly transcripcionSaving = signal(false);
+  readonly transcripcionError = signal<string | null>(null);
+  /** HU22 senal 1: confianza ASR devuelta por el servidor. */
+  readonly consultaConfianzaAsr = signal<number | null>(null);
+
   /** HU: paciente existente reutilizado (2a cita) o llegado por ?patient_id=. */
   readonly pacienteExistente = signal<Patient | null>(null);
   /** G7: avisa en el paso 2 que se reutilizó el paciente del 409 (no fue silencioso). */
@@ -856,9 +1011,10 @@ export class GrabacionComponent {
   readonly faseIndex = computed(() => {
     const s = this.step();
     if (s === 'paciente') return 0;
-    if (s === 'grabacion' || s === 'procesando') return 1;
-    if (s === 'resultado') return 2;
-    return 3; // generando | historia
+    if (s === 'grabacion') return 1;
+    // "Transcribiendo..." ya pertenece al paso Transcripcion, no a Grabacion
+    if (s === 'procesando' || s === 'resultado') return 2;
+    return 3; // generando | historia | error
   });
 
   constructor() {
@@ -902,7 +1058,18 @@ export class GrabacionComponent {
 
   /** Transcripcion con entidades resaltadas (HTML escapado). */
   readonly highlightedHtml = computed(() =>
-    resaltarTranscripcion(this.transcription() ?? '', this.entities())
+    resaltarTranscripcion(this.transcription() ?? '', this.entities(), true)
+  );
+
+  /** HU22 senal 1: confianza ASR por debajo del umbral (-1.0). */
+  readonly bajaConfianzaAsr = computed(() => {
+    const c = this.consultaConfianzaAsr();
+    return typeof c === 'number' && c < -1.0;
+  });
+
+  /** HU22 senal 3: entidades del NER estadistico (baja confianza). */
+  readonly entidadesBajas = computed(() =>
+    this.entities().filter((e) => e.confianza === 'baja')
   );
 
   private consultaId: number | null = null;
@@ -1079,6 +1246,7 @@ export class GrabacionComponent {
     try {
       const consulta = await this.consultas.uploadAudio(this.consultaId, audioBlob);
       this.transcription.set(consulta.transcription);
+      this.consultaConfianzaAsr.set(consulta.confianza_asr ?? null);
       // Pipeline NER: resalta sintomas, condiciones, medicamentos y alergias
       try {
         const ner = await this.consultas.getEntities(this.consultaId);
@@ -1135,6 +1303,10 @@ export class GrabacionComponent {
     this.intentosGeneracion = 0;
     this.entities.set([]);
     this.historia.set(null);
+    this.editandoTranscripcion.set(false);
+    this.transcripcionDraft.set('');
+    this.transcripcionError.set(null);
+    this.consultaConfianzaAsr.set(null);
     this.consultaId = null;
     this.pacienteExistente.set(null);
     this.avisoReutilizado.set(false);
@@ -1158,5 +1330,57 @@ export class GrabacionComponent {
   goBack(): void {
     this.audio.reset();
     this.router.navigate(['/dashboard']);
+  }
+
+  /** R01: sale del asistente hacia la vista de revision/confirmacion. */
+  irAlDetalle(): void {
+    if (!this.consultaId) return;
+    this.audio.reset();
+    this.router.navigate(['/consultas', this.consultaId]);
+  }
+
+  /** R01: entra en modo edicion de la transcripcion (paso 4). */
+  editarTranscripcion(): void {
+    this.transcripcionDraft.set(this.transcription() ?? '');
+    this.transcripcionError.set(null);
+    this.editandoTranscripcion.set(true);
+  }
+
+  cancelarTranscripcion(): void {
+    this.editandoTranscripcion.set(false);
+    this.transcripcionError.set(null);
+  }
+
+  /**
+   * R01: guarda la correccion del medico. Las entidades se recalculan
+   * en el servidor, por lo que se vuelven a pedir tras guardar.
+   */
+  async guardarTranscripcion(): Promise<void> {
+    const texto = this.transcripcionDraft().trim();
+    if (!texto) {
+      this.transcripcionError.set('La transcripción no puede quedar vacía');
+      return;
+    }
+    if (!this.consultaId) return;
+    this.transcripcionSaving.set(true);
+    this.transcripcionError.set(null);
+    try {
+      const consulta = await this.consultas.updateTranscripcion(this.consultaId, texto);
+      this.transcription.set(consulta.transcription);
+      this.consultaConfianzaAsr.set(consulta.confianza_asr ?? null);
+      this.editandoTranscripcion.set(false);
+      try {
+        const ner = await this.consultas.getEntities(this.consultaId);
+        this.entities.set(ner.entities);
+      } catch {
+        // sin entidades nuevas: se conservan las actuales
+      }
+    } catch (err: unknown) {
+      this.transcripcionError.set(
+        mensajeDeError(err, 'No se pudo guardar la transcripción')
+      );
+    } finally {
+      this.transcripcionSaving.set(false);
+    }
   }
 }

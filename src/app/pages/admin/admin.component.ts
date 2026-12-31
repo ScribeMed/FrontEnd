@@ -52,6 +52,7 @@ import { PAGE_SIZE } from '../../shared/paginacion';
           <button class="btn" [disabled]="consultando()" (click)="consultarPeriodo()">
             {{ consultando() ? 'Consultando...' : 'Consultar' }}
           </button>
+          <button class="btn btn-ghost" (click)="limpiarPeriodo()">Limpiar</button>
         </section>
 
         @if (sinDatos()) {
@@ -142,7 +143,11 @@ import { PAGE_SIZE } from '../../shared/paginacion';
               (input)="rangoHasta.set($any($event.target).value)"
             />
             <button class="btn" (click)="buscarAccesos()">Buscar</button>
+            <button class="btn btn-ghost" (click)="limpiarAccesos()">Limpiar</button>
           </div>
+          @if (accesosError()) {
+            <p class="error" role="alert">{{ accesosError() }}</p>
+          }
           @if (accesos().length === 0) {
             @if (rangoAplicado()) {
               <!-- HU24: literal del criterio cuando el rango no tiene registros -->
@@ -562,6 +567,8 @@ export class AdminComponent {
   readonly rangoDesde = signal('');
   readonly rangoHasta = signal('');
   readonly rangoAplicado = signal(false);
+  /** Error aislado del filtro de auditoria: no debe ocultar el panel. */
+  readonly accesosError = signal<string | null>(null);
 
   // HU25/HU30: politica de purga y frecuencia de respaldo
   readonly purgaHoras = signal(24);
@@ -594,7 +601,9 @@ export class AdminComponent {
   /** HU24: consulta el log en el servidor con el rango seleccionado. */
   async buscarAccesos(): Promise<void> {
     this.rangoAplicado.set(!!(this.rangoDesde() || this.rangoHasta()));
-    this.error.set(null);
+    // El error de este filtro es propio de la auditoria: si se propagara
+    // a `error()` la pagina completa se sustituiria por el mensaje.
+    this.accesosError.set(null);
     try {
       this.accesos.set(
         await this.adminService.accessLog(
@@ -603,10 +612,24 @@ export class AdminComponent {
         )
       );
     } catch (err: any) {
-      this.error.set(
+      this.accesosError.set(
         mensajeDeError(err, 'No se pudo filtrar la auditoría de accesos')
       );
     }
+  }
+
+  /** Limpia el rango del filtro de auditoria y vuelve al listado completo. */
+  limpiarAccesos(): void {
+    this.rangoDesde.set('');
+    this.rangoHasta.set('');
+    void this.buscarAccesos();
+  }
+
+  /** Limpia el periodo de metricas y recarga el rango completo. */
+  limpiarPeriodo(): void {
+    this.periodoDesde.set('');
+    this.periodoHasta.set('');
+    void this.consultarPeriodo();
   }
 
   /** HU29: reconsulta las metricas con el periodo elegido. */
